@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.2.3] - 2026-11-29
+
+- Added `cchp create` for CCHP servers with the Create tab. Discover supported
+  models, options and duration estimates, submit images or videos with reference
+  files, follow a turn, retry a failed generation, browse history and download
+  results by task ID.
+- Added `cchp create token` to issue a 15-minute gateway credential limited to
+  one model. See `cchp guide tasks` for examples.
+
 ## [v0.2.2] - 2026-11-26
 
 Built from the CCHP v1.0.17 control-plane spec with embedded Restish v2.3.0.
