@@ -69,6 +69,45 @@ cchp llm-tokens create --body-file token.json --secret-out token-secret.json
 The new token's secret is shown once. With `--secret-out` cchp saves it in a
 file only you can read; without it, cchp shows it on screen once.
 
+## Generate images and videos
+
+Sign in with a management token on a server with Create enabled. `create models`
+returns available models in recommendation order, their supported options and
+the server's typical and upper-percentile durations (`estimateP50Ms` and
+`estimateP90Ms`). `create estimate` estimates cost. Use `create bootstrap` to
+see organization defaults and upload limits.
+
+```sh
+cchp create models
+cchp create generate 'A night market in the rain' --reference street.png --params '{"count":2}' --wait --allow-write
+cchp create history
+cchp create turns SESSION_ID
+cchp create wait TURN_ID
+cchp create task TASK_ID
+cchp create task-file TASK_ID FILE_ID --output image.png
+```
+
+Without `--wait`, submission returns the turn ID immediately. Polling an
+existing turn never submits another generation. `create retry TURN_ID
+--allow-write` starts a billable attempt with the failed turn's original
+session, model, parameters and inputs when the failure allows retrying.
+For a repeatable submission, `create upload --form-file file=street.png
+--allow-write` once, then use `--attachment ID` and a stable `--idempotency-key`.
+For a previous result or first/last video frame use `create submit --body-file
+request.json --allow-write`. `cchp schema submitCreateTurn` lists the input fields.
+
+To give a gateway client a temporary credential, issue a single-model key:
+
+```sh
+cchp create token --model MODEL_ID --secret-out key.json --allow-write --confirm createLLMToken
+```
+
+`key.json` contains the gateway credential in `values.plaintext`. It expires
+after 15 minutes. In `create generate --key KEY_ID`, pass its **ID** from the
+issuance response. The control plane uses your management sign-in for history,
+polling and downloads. The separate `create agent-prompt` operation reveals
+the persistent Create key.
+
 ## Recent requests
 
 ```

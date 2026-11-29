@@ -52,7 +52,8 @@ func TestUpstreamSpecMatchesTheLock(t *testing.T) {
 	if got := hex.EncodeToString(sum[:]); got != l.Spec.SHA256 {
 		t.Fatalf("%s changed: sha256 %s, lock says %s. The upstream spec stays exactly as exported; use make sync-spec.", l.Spec.Path, got, l.Spec.SHA256)
 	}
-	if !strings.HasPrefix(l.Upstream.Tag, "v") || len(l.Upstream.Commit) != 40 {
+	commit, err := hex.DecodeString(l.Upstream.Commit)
+	if err != nil || len(commit) != 20 || (l.Upstream.Tag != "" && !strings.HasPrefix(l.Upstream.Tag, "v")) {
 		t.Fatalf("lock upstream %+v", l.Upstream)
 	}
 }
@@ -81,15 +82,15 @@ func TestRestishVersionMatchesGoMod(t *testing.T) {
 func TestEmbeddedCatalogComesFromTheLockedSpec(t *testing.T) {
 	l := readLock(t)
 	src := assets.Catalog().Source
-	if src.SpecSHA256 != l.Spec.SHA256 || src.Tag != l.Upstream.Tag || src.RestishVersion != l.Restish.Version {
+	if src.SpecSHA256 != l.Spec.SHA256 || src.Tag != l.Upstream.Tag || src.Commit != l.Upstream.Commit || src.RestishVersion != l.Restish.Version {
 		t.Fatalf("embedded catalog source %+v does not match the lock; run make generate", src)
 	}
 }
 
 func TestEveryOperationHasAnExplainedOutcome(t *testing.T) {
 	c := assets.Catalog()
-	if len(c.Operations) != 844 {
-		t.Fatalf("catalog has %d operations; the v1.0.17 spec has 844", len(c.Operations))
+	if len(c.Operations) != 863 {
+		t.Fatalf("catalog has %d operations; the pinned spec has 863", len(c.Operations))
 	}
 	for _, op := range c.Operations {
 		switch op.Status {

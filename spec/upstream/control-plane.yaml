@@ -3654,6 +3654,12 @@ components:
         model_sync_enabled:
           description: 是否参与定时自动同步上游模型白名单(省略默认 true);false 时定时同步跳过这把密钥
           type: boolean
+        model_sync_inclusions:
+          description: 上游模型同步白名单规则(通配符含 * 或关键字,忽略大小写;省略或空列表 = 同步上游全部模型)
+          items:
+            type: string
+          maxItems: 200
+          type: array
         model_whitelist:
           description: 该密钥的模型白名单(必须非空)
           items:
@@ -3904,6 +3910,12 @@ components:
           items:
             type: string
           maxItems: 5000
+          type: array
+        model_sync_inclusions:
+          description: 上游模型同步白名单规则(通配符含 * 或关键字,忽略大小写;省略或空列表 = 同步上游全部模型)
+          items:
+            type: string
+          maxItems: 200
           type: array
         model_whitelist:
           description: 该密钥的模型白名单(必须非空)
@@ -4340,6 +4352,9 @@ components:
             - pending
             - estimate
           type: string
+        cacheGuarantee:
+          $ref: "#/components/schemas/UsageCostBreakdownCacheGuarantee"
+          description: 缓存系数兜底生效摘要;未触发兜底时省略
         features:
           items:
             $ref: "#/components/schemas/BillingCostLine"
@@ -4939,12 +4954,39 @@ components:
         amountUnits:
           format: int64
           type: integer
+        bonusPercent:
+          format: int64
+          type: integer
+        channelIds:
+          items:
+            type: string
+          type: array
+        channelOverrides:
+          items:
+            $ref: "#/components/schemas/CampaignRechargeTierChannelOverride"
+          type: array
         discountPercent:
           format: int64
           type: integer
       required:
         - amountUnits
         - discountPercent
+      type: object
+    CampaignRechargeTierChannelOverride:
+      additionalProperties: false
+      properties:
+        bonusPercent:
+          format: int64
+          type: integer
+        channelIds:
+          items:
+            type: string
+          type: array
+        discountPercent:
+          format: int64
+          type: integer
+      required:
+        - channelIds
       type: object
     CapChallengeOutputBody:
       additionalProperties: false
@@ -6002,6 +6044,7 @@ components:
       additionalProperties: false
       properties:
         description:
+          description: 保留的兼容字段,始终为空串(供应商分组描述仅管理员可见,目录接口不返回)
           type: string
         effectiveMultiplierPpm:
           description: 成员经该分组的真实生效倍率 = 组织链 × 团队链 × (分组成本倍率 × 分组额外倍率)(PPM;成员属于多个团队且倍率不同时省略,由 teamEffectiveMultipliers 按团队给出)
@@ -8329,6 +8372,8 @@ components:
           type: string
         modelName:
           type: string
+        probeAutoDisabledKeys:
+          type: boolean
         prompts:
           items:
             $ref: "#/components/schemas/PromptItem"
@@ -8584,6 +8629,71 @@ components:
         - percent
         - filter
       type: object
+    CreateAdminModel:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        inCatalog:
+          type: boolean
+        name:
+          type: string
+        priced:
+          type: boolean
+        type:
+          enum:
+            - image
+            - video
+          type:
+            - string
+            - "null"
+        vendor:
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - name
+        - vendor
+        - type
+        - inCatalog
+        - priced
+      type: object
+    CreateAdminModelList:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateAdminModelList.json
+          format: uri
+          readOnly: true
+          type: string
+        models:
+          items:
+            $ref: "#/components/schemas/CreateAdminModel"
+          type: array
+      required:
+        - models
+      type: object
+    CreateAdminModelsUpdate:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateAdminModelsUpdate.json
+          format: uri
+          readOnly: true
+          type: string
+        models:
+          items:
+            type: string
+          maxItems: 50
+          type: array
+      required:
+        - models
+      type: object
     CreateAdminOrgRequest:
       additionalProperties: false
       properties:
@@ -8617,6 +8727,155 @@ components:
       required:
         - slug
         - displayName
+      type: object
+    CreateAgentPrompt:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateAgentPrompt.json
+          format: uri
+          readOnly: true
+          type: string
+        apiKey:
+          description: 创作密钥明文
+          type: string
+        keyId:
+          description: 创作密钥 ID
+          type: string
+        models:
+          description: 创作页对本人可用的生成模型
+          items:
+            $ref: "#/components/schemas/CreateAgentPromptModel"
+          type: array
+      required:
+        - apiKey
+        - keyId
+        - models
+      type: object
+    CreateAgentPromptModel:
+      additionalProperties: false
+      properties:
+        family:
+          enum:
+            - gpt_image
+            - gemini_image
+            - seedream
+            - image_generic
+            - seedance
+            - video_generic
+          type: string
+        id:
+          description: 请求里使用的模型名
+          type: string
+        name:
+          description: 显示名
+          type: string
+        type:
+          enum:
+            - image
+            - video
+          type: string
+      required:
+        - id
+        - name
+        - type
+        - family
+      type: object
+    CreateAttachment:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateAttachment.json
+          format: uri
+          readOnly: true
+          type: string
+        contentUrl:
+          type: string
+        durationMs:
+          format: int64
+          type:
+            - integer
+            - "null"
+        expiresAt:
+          format: date-time
+          type: string
+        height:
+          format: int64
+          type:
+            - integer
+            - "null"
+        id:
+          type: string
+        kind:
+          enum:
+            - image
+            - video
+          type: string
+        mime:
+          type: string
+        sizeBytes:
+          format: int64
+          type: integer
+        width:
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - id
+        - kind
+        - mime
+        - sizeBytes
+        - width
+        - height
+        - durationMs
+        - contentUrl
+        - expiresAt
+      type: object
+    CreateBootstrap:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateBootstrap.json
+          format: uri
+          readOnly: true
+          type: string
+        canConfigureStore:
+          type: boolean
+        defaults:
+          $ref: "#/components/schemas/CreateDefaults"
+        enabled:
+          type: boolean
+        keys:
+          items:
+            $ref: "#/components/schemas/CreateKeyOption"
+          type: array
+        limits:
+          $ref: "#/components/schemas/CreateLimits"
+        prefs:
+          $ref: "#/components/schemas/CreatePrefs"
+        unavailableReason:
+          enum:
+            - store_inactive
+            - disabled
+            - forbidden
+          type:
+            - string
+            - "null"
+      required:
+        - enabled
+        - unavailableReason
+        - canConfigureStore
+        - defaults
+        - prefs
+        - limits
+        - keys
       type: object
     CreateCLIClientRequest:
       additionalProperties: false
@@ -8656,6 +8915,53 @@ components:
           type: string
       required:
         - challengeId
+      type: object
+    CreateCatalogModel:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        priced:
+          type: boolean
+        type:
+          enum:
+            - image
+            - video
+          type: string
+        vendor:
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - name
+        - vendor
+        - type
+        - priced
+      type: object
+    CreateCatalogModelPage:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateCatalogModelPage.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/CreateCatalogModel"
+          type: array
+        nextCursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+        - nextCursor
       type: object
     CreateClientDefinitionBody:
       additionalProperties: false
@@ -8807,6 +9113,21 @@ components:
           description: 创建后的实验(draft 态,脱敏)
       required:
         - experiment
+      type: object
+    CreateDefaults:
+      additionalProperties: false
+      properties:
+        imageModel:
+          type:
+            - string
+            - "null"
+        videoModel:
+          type:
+            - string
+            - "null"
+      required:
+        - imageModel
+        - videoModel
       type: object
     CreateDisputeInputBody:
       additionalProperties: false
@@ -9024,6 +9345,86 @@ components:
         - pattern
         - category
       type: object
+    CreateEstimate:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateEstimate.json
+          format: uri
+          readOnly: true
+          type: string
+        amountUnits:
+          format: int64
+          type:
+            - integer
+            - "null"
+        currency:
+          type: string
+      required:
+        - amountUnits
+        - currency
+      type: object
+    CreateEstimateRequest:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateEstimateRequest.json
+          format: uri
+          readOnly: true
+          type: string
+        inputImages:
+          format: int64
+          maximum: 16
+          minimum: 0
+          type: integer
+        inputVideos:
+          format: int64
+          maximum: 4
+          minimum: 0
+          type: integer
+        key:
+          maxLength: 64
+          minLength: 1
+          type: string
+        model:
+          maxLength: 256
+          minLength: 1
+          type: string
+        params:
+          $ref: "#/components/schemas/CreateParams"
+      required:
+        - model
+        - key
+        - params
+      type: object
+    CreateInputSpec:
+      additionalProperties: false
+      properties:
+        maxImages:
+          format: int64
+          minimum: 0
+          type: integer
+        maxVideos:
+          format: int64
+          minimum: 0
+          type: integer
+        roles:
+          items:
+            enum:
+              - first_frame
+              - last_frame
+              - reference
+            type: string
+          type: array
+      required:
+        - maxImages
+        - maxVideos
+        - roles
+      type: object
     CreateInvitationInputBody:
       additionalProperties: false
       properties:
@@ -9086,6 +9487,25 @@ components:
         - invitationToken
         - expiresAt
         - email
+      type: object
+    CreateKeyOption:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        state:
+          enum:
+            - usable
+            - no_secret
+            - disabled
+            - no_models
+          type: string
+      required:
+        - id
+        - name
+        - state
       type: object
     CreateLLMKeySessionInputBody:
       additionalProperties: false
@@ -9150,6 +9570,52 @@ components:
       required:
         - plaintext
         - token
+      type: object
+    CreateLastModel:
+      additionalProperties: false
+      properties:
+        image:
+          type:
+            - string
+            - "null"
+        video:
+          type:
+            - string
+            - "null"
+      required:
+        - image
+        - video
+      type: object
+    CreateLimits:
+      additionalProperties: false
+      properties:
+        imageMimeTypes:
+          items:
+            type: string
+          type: array
+        maxImageBytes:
+          format: int64
+          type: integer
+        maxInflight:
+          format: int64
+          type: integer
+        maxPromptChars:
+          format: int64
+          type: integer
+        maxVideoBytes:
+          format: int64
+          type: integer
+        videoMimeTypes:
+          items:
+            type: string
+          type: array
+      required:
+        - maxPromptChars
+        - maxImageBytes
+        - maxVideoBytes
+        - imageMimeTypes
+        - videoMimeTypes
+        - maxInflight
       type: object
     CreateLocalUserRequest:
       additionalProperties: false
@@ -9297,6 +9763,73 @@ components:
         - direction
         - targetUserId
       type: object
+    CreateModel:
+      additionalProperties: false
+      properties:
+        available:
+          type: boolean
+        estimateP50Ms:
+          format: int64
+          type: integer
+        estimateP90Ms:
+          format: int64
+          type: integer
+        family:
+          enum:
+            - gpt_image
+            - gemini_image
+            - seedream
+            - image_generic
+            - seedance
+            - video_generic
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        options:
+          $ref: "#/components/schemas/CreateOptionSpec"
+        price:
+          $ref: "#/components/schemas/CreateModelPrice"
+        type:
+          enum:
+            - image
+            - video
+          type: string
+        unavailableReason:
+          enum:
+            - model_not_allowed_by_key
+            - model_not_served
+            - outside_key_groups
+            - key_groups_disabled
+            - key_groups_model_not_allowed
+            - model_unpriced
+            - outside_key_providers
+            - model_not_whitelisted
+            - supply_disabled
+            - request_unsupported
+            - no_available_supply
+            - not_in_catalog
+          type:
+            - string
+            - "null"
+        vendor:
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - name
+        - vendor
+        - family
+        - type
+        - estimateP50Ms
+        - estimateP90Ms
+        - price
+        - options
+        - available
+        - unavailableReason
+      type: object
     CreateModelAliasInputBody:
       additionalProperties: false
       properties:
@@ -9402,6 +9935,43 @@ components:
         - displayName
         - providerFamily
       type: object
+    CreateModelList:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateModelList.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/CreateModel"
+          type: array
+      required:
+        - items
+      type: object
+    CreateModelPrice:
+      additionalProperties: false
+      properties:
+        amountUnits:
+          format: int64
+          type: integer
+        currency:
+          type: string
+        unit:
+          enum:
+            - image
+            - second
+            - request
+            - mtoken
+          type: string
+      required:
+        - unit
+        - amountUnits
+        - currency
+      type: object
     CreateModelSyncRunInputBody:
       additionalProperties: false
       properties:
@@ -9476,6 +10046,47 @@ components:
         - kind
         - display_name
         - config
+      type: object
+    CreateOptionSpec:
+      additionalProperties: false
+      properties:
+        aspectRatios:
+          items:
+            type: string
+          type: array
+        audio:
+          type: boolean
+        counts:
+          items:
+            format: int64
+            type: integer
+          type: array
+        defaults:
+          $ref: "#/components/schemas/CreateParams"
+        durations:
+          items:
+            format: int64
+            type: integer
+          type: array
+        inputs:
+          $ref: "#/components/schemas/CreateInputSpec"
+        qualities:
+          items:
+            type: string
+          type: array
+        resolutions:
+          items:
+            type: string
+          type: array
+      required:
+        - aspectRatios
+        - resolutions
+        - counts
+        - qualities
+        - durations
+        - audio
+        - inputs
+        - defaults
       type: object
     CreateOrgBody:
       additionalProperties: false
@@ -9672,6 +10283,31 @@ components:
         - operationId
         - status
       type: object
+    CreateParams:
+      additionalProperties: false
+      properties:
+        aspectRatio:
+          maxLength: 16
+          type: string
+        audio:
+          type: boolean
+        count:
+          format: int64
+          maximum: 15
+          minimum: 1
+          type: integer
+        durationSeconds:
+          format: int64
+          maximum: 60
+          minimum: 1
+          type: integer
+        quality:
+          maxLength: 16
+          type: string
+        resolution:
+          maxLength: 16
+          type: string
+      type: object
     CreatePlatformPluginInstallBody:
       additionalProperties: false
       properties:
@@ -9718,6 +10354,30 @@ components:
       required:
         - organizationId
         - packageVersionId
+      type: object
+    CreatePrefs:
+      additionalProperties: false
+      properties:
+        keyId:
+          type:
+            - string
+            - "null"
+        lastModel:
+          $ref: "#/components/schemas/CreateLastModel"
+        lastType:
+          enum:
+            - image
+            - video
+          type: string
+        paramsByModel:
+          additionalProperties:
+            $ref: "#/components/schemas/CreateParams"
+          type: object
+      required:
+        - lastType
+        - lastModel
+        - paramsByModel
+        - keyId
       type: object
     CreateProviderGroupInputBody:
       additionalProperties: false
@@ -9869,6 +10529,12 @@ components:
             type: string
           maxItems: 5000
           type: array
+        model_sync_inclusions:
+          description: 上游模型同步白名单规则(通配符含 * 或关键字,忽略大小写;省略或空列表 = 同步上游全部模型)
+          items:
+            type: string
+          maxItems: 200
+          type: array
         model_whitelist:
           description: 密钥模型白名单(必须非空;空数组 422,code=30010)
           items:
@@ -10001,6 +10667,64 @@ components:
         - called_number
         - model
         - webhook_url
+      type: object
+    CreateResultFile:
+      additionalProperties: false
+      properties:
+        contentUrl:
+          type:
+            - string
+            - "null"
+        durationMs:
+          format: int64
+          type:
+            - integer
+            - "null"
+        height:
+          format: int64
+          type:
+            - integer
+            - "null"
+        id:
+          type: string
+        index:
+          format: int64
+          minimum: 0
+          type: integer
+        kind:
+          enum:
+            - image
+            - video
+          type: string
+        mime:
+          type: string
+        previewUrl:
+          type:
+            - string
+            - "null"
+        state:
+          enum:
+            - stored
+            - failed
+            - deleted
+            - expired
+          type: string
+        width:
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - id
+        - index
+        - kind
+        - mime
+        - width
+        - height
+        - durationMs
+        - state
+        - contentUrl
+        - previewUrl
       type: object
     CreateSSOConnectorBody:
       additionalProperties: false
@@ -10195,6 +10919,83 @@ components:
         - expiresAt
         - plan
       type: object
+    CreateSession:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateSession.json
+          format: uri
+          readOnly: true
+          type: string
+        activeEstimateP90Ms:
+          format: int64
+          type:
+            - integer
+            - "null"
+        activeSince:
+          format: date-time
+          type:
+            - string
+            - "null"
+        activeTurns:
+          format: int64
+          type: integer
+        coverUrl:
+          type:
+            - string
+            - "null"
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        lastTurnAt:
+          format: date-time
+          type: string
+        title:
+          type: string
+        turnCount:
+          format: int64
+          type: integer
+      required:
+        - id
+        - title
+        - createdAt
+        - lastTurnAt
+        - turnCount
+        - coverUrl
+        - activeTurns
+        - activeSince
+        - activeEstimateP90Ms
+      type: object
+    CreateSessionList:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateSessionList.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/CreateSession"
+          type: array
+        nextCursor:
+          type:
+            - string
+            - "null"
+        serverTime:
+          format: date-time
+          type: string
+      required:
+        - items
+        - nextCursor
+        - serverTime
+      type: object
     CreateSessionOutput:
       additionalProperties: false
       properties:
@@ -10225,6 +11026,23 @@ components:
         - prompt1
         - prompt2
         - expiresAt
+      type: object
+    CreateSessionPatch:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateSessionPatch.json
+          format: uri
+          readOnly: true
+          type: string
+        title:
+          maxLength: 120
+          minLength: 1
+          type: string
+      required:
+        - title
       type: object
     CreateSetupAdministratorInputBody:
       additionalProperties: false
@@ -10404,6 +11222,393 @@ components:
       required:
         - name
         - slug
+      type: object
+    CreateTurn:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateTurn.json
+          format: uri
+          readOnly: true
+          type: string
+        charge:
+          $ref: "#/components/schemas/CreateTurnCharge"
+        createdAt:
+          format: date-time
+          type: string
+        error:
+          $ref: "#/components/schemas/CreateTurnError"
+        estimateP90Ms:
+          format: int64
+          type: integer
+        followFromTurnId:
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        inputs:
+          items:
+            $ref: "#/components/schemas/CreateTurnInput"
+          type: array
+        keyId:
+          type:
+            - string
+            - "null"
+        keyMode:
+          enum:
+            - default
+            - own
+          type: string
+        keyName:
+          type:
+            - string
+            - "null"
+        model:
+          type: string
+        params:
+          $ref: "#/components/schemas/CreateParams"
+        prompt:
+          type: string
+        requestId:
+          type:
+            - string
+            - "null"
+        seq:
+          format: int64
+          type: integer
+        sessionId:
+          type: string
+        state:
+          enum:
+            - queued
+            - dispatching
+            - running
+            - saving
+            - succeeded
+            - partial
+            - failed
+            - cancelled
+            - expired
+            - interrupted
+          type: string
+        task:
+          $ref: "#/components/schemas/CreateTurnTask"
+        type:
+          enum:
+            - image
+            - video
+          type: string
+      required:
+        - id
+        - sessionId
+        - seq
+        - createdAt
+        - type
+        - model
+        - keyMode
+        - keyId
+        - keyName
+        - prompt
+        - params
+        - inputs
+        - followFromTurnId
+        - state
+        - estimateP90Ms
+        - task
+        - error
+        - charge
+        - requestId
+      type: object
+    CreateTurnCharge:
+      additionalProperties: false
+      properties:
+        amountUnits:
+          format: int64
+          type:
+            - integer
+            - "null"
+        currency:
+          type: string
+        state:
+          enum:
+            - pending
+            - billed
+            - not_billed
+          type: string
+      required:
+        - state
+        - amountUnits
+        - currency
+      type: object
+    CreateTurnError:
+      additionalProperties: false
+      properties:
+        category:
+          enum:
+            - insufficient_balance
+            - quota_window
+            - rate_limited
+            - content_blocked
+            - model_not_allowed
+            - key_unusable
+            - invalid_request
+            - upstream_failed
+            - timeout
+            - interrupted
+            - system
+          type: string
+        code:
+          format: int64
+          type:
+            - integer
+            - "null"
+        detail:
+          enum:
+            - input_too_large
+            - model_unavailable
+            - inputs_unsupported
+            - params_unsupported
+            - request_rejected
+            - input_expired
+          type:
+            - string
+            - "null"
+        httpStatus:
+          format: int64
+          type:
+            - integer
+            - "null"
+        message:
+          type:
+            - string
+            - "null"
+        needUnits:
+          format: int64
+          type:
+            - integer
+            - "null"
+        recoverAt:
+          format: date-time
+          type:
+            - string
+            - "null"
+        retryable:
+          type: boolean
+      required:
+        - category
+        - retryable
+        - httpStatus
+        - code
+        - message
+        - detail
+        - recoverAt
+        - needUnits
+      type: object
+    CreateTurnInput:
+      additionalProperties: false
+      properties:
+        attachmentId:
+          type:
+            - string
+            - "null"
+        fileId:
+          type:
+            - string
+            - "null"
+        kind:
+          enum:
+            - attachment
+            - result
+          type: string
+        mime:
+          type: string
+        previewUrl:
+          type:
+            - string
+            - "null"
+        role:
+          enum:
+            - first_frame
+            - last_frame
+            - reference
+          type:
+            - string
+            - "null"
+        taskId:
+          type:
+            - string
+            - "null"
+      required:
+        - kind
+        - role
+        - mime
+        - previewUrl
+        - attachmentId
+        - taskId
+        - fileId
+      type: object
+    CreateTurnInputRef:
+      additionalProperties: false
+      properties:
+        attachmentId:
+          maxLength: 64
+          type: string
+        fileField:
+          maxLength: 64
+          type: string
+        fileId:
+          maxLength: 64
+          type: string
+        kind:
+          enum:
+            - attachment
+            - result
+            - upload
+          type: string
+        role:
+          enum:
+            - first_frame
+            - last_frame
+            - reference
+          type:
+            - string
+            - "null"
+        taskId:
+          maxLength: 64
+          type: string
+      required:
+        - kind
+      type: object
+    CreateTurnPage:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateTurnPage.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/CreateTurn"
+          type: array
+        prevCursor:
+          type:
+            - string
+            - "null"
+        serverTime:
+          format: date-time
+          type: string
+      required:
+        - items
+        - prevCursor
+        - serverTime
+      type: object
+    CreateTurnSubmit:
+      additionalProperties: false
+      properties:
+        followFromTurnId:
+          maxLength: 64
+          type:
+            - string
+            - "null"
+        inputs:
+          items:
+            $ref: "#/components/schemas/CreateTurnInputRef"
+          maxItems: 16
+          type: array
+        key:
+          maxLength: 64
+          minLength: 1
+          type: string
+        model:
+          maxLength: 256
+          minLength: 1
+          type: string
+        params:
+          $ref: "#/components/schemas/CreateParams"
+        prompt:
+          maxLength: 4000
+          minLength: 1
+          type: string
+        sessionId:
+          maxLength: 64
+          type:
+            - string
+            - "null"
+      required:
+        - model
+        - key
+        - prompt
+      type: object
+    CreateTurnSubmitResult:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CreateTurnSubmitResult.json
+          format: uri
+          readOnly: true
+          type: string
+        session:
+          $ref: "#/components/schemas/CreateSession"
+        turn:
+          $ref: "#/components/schemas/CreateTurn"
+      required:
+        - turn
+        - session
+      type: object
+    CreateTurnTask:
+      additionalProperties: false
+      properties:
+        cancellable:
+          type: boolean
+        completedAt:
+          format: date-time
+          type:
+            - string
+            - "null"
+        createdAt:
+          format: date-time
+          type: string
+        files:
+          items:
+            $ref: "#/components/schemas/CreateResultFile"
+          type: array
+        filesExpireAt:
+          format: date-time
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        requestedCount:
+          format: int64
+          type: integer
+        status:
+          enum:
+            - queued
+            - running
+            - saving
+            - succeeded
+            - expired
+            - failed
+            - cancelled
+          type: string
+      required:
+        - id
+        - status
+        - createdAt
+        - completedAt
+        - cancellable
+        - filesExpireAt
+        - requestedCount
+        - files
       type: object
     CreateUserInvitationInputBody:
       additionalProperties: false
@@ -13533,6 +14738,13 @@ components:
         disableAfter:
           format: int64
           type: integer
+        probeAutoDisabledKeys:
+          type: boolean
+        reEnableAfter:
+          format: int64
+          type: integer
+        resetFailuresOnManualEnable:
+          type: boolean
       type: object
     FeatureFlagChangeView:
       additionalProperties: false
@@ -19172,13 +20384,14 @@ components:
           format: int64
           type: integer
         source:
-          description: 平台成本来源:定时测试 / 手动测试 / 恢复探测 / 客户端录制 / 内容审核 / 未交付调用
+          description: 平台成本来源:定时测试 / 手动测试 / 恢复探测 / 客户端录制 / 内容审核 / 缓存命中兜底补贴 / 未交付调用
           enum:
             - scheduled_test
             - manual_test
             - recovery_probe
             - client_recording
             - moderation_internal
+            - cache_guarantee
             - undelivered
           type: string
         spend:
@@ -20504,7 +21717,7 @@ components:
             - string
             - "null"
         writable:
-          description: 同时按 scopeType 与 scopeId 过滤时给出:调用方按层级规则能否设置这个 scope 的限额(organization 只有平台管理员;organization_member 与 team 是组织管理员;user 是用户所在团队及上级团队的团队管理员与组织管理员);写入另需 quota_policy:write
+          description: 同时按 scopeType 与 scopeId 过滤时给出:调用方按层级规则能否设置这个 scope 的限额(organization 只有平台管理员;organization_member 是组织管理员;team 是组织管理员及具有 manage_descendant 授权的上级团队的团队管理员,不含本团队;user 是用户所在团队及上级团队的团队管理员与组织管理员);写入另需 quota_policy:write
           type: boolean
       required:
         - items
@@ -21256,10 +22469,8 @@ components:
           format: int64
           type: integer
         description:
-          description: 用户可见的分组描述
-          type:
-            - string
-            - "null"
+          description: 仅管理员可见的分组描述(仅持有 provider:read 权限的调用方返回)
+          type: string
         effectiveMultiplierPpm:
           description: 成员经该分组的真实生效倍率 = 组织链 × 团队链 × (costMultiplierPpm × scopeRatePpm)(PPM);价格意向按它从低到高尝试分组,倍率区间按它判定
           format: int64
@@ -21280,7 +22491,6 @@ components:
         - id
         - name
         - groupTag
-        - description
         - costMultiplierPpm
         - scopeRatePpm
         - billedMultiplierPpm
@@ -21391,6 +22601,12 @@ components:
         privacyFilterUpstreamLockedByPlatform:
           description: 锁定来自平台全局设置时为 true
           type: boolean
+        purpose:
+          description: 用途:standard=常规密钥;create=创作密钥
+          enum:
+            - standard
+            - create
+          type: string
         quotaLimits:
           $ref: "#/components/schemas/QuotaLimitsView"
           description: 该 token 自身已启用的限额(同一维度有多条策略时取最严;0 = 该维度不限);只在列表里给出,没有任何限额时省略
@@ -21434,6 +22650,7 @@ components:
         - prefix
         - credentialFormat
         - status
+        - purpose
         - ownedByCaller
         - revealable
         - created_at
@@ -21538,13 +22755,16 @@ components:
       additionalProperties: false
       properties:
         found:
-          description: 是否识别到上游令牌元数据
+          description: 是否识别到上游元数据
           type: boolean
+        group_description:
+          description: 上游分组描述(Sub2API >= v0.2.25 提供)
+          type: string
         group_name:
-          description: 上游令牌所属分组名(令牌分组为空时回落为用户默认分组)
+          description: 上游分组名(Sub2API 取自 /v1/sub2api/billing?include=group;New API 令牌分组为空时回落为用户默认分组)
           type: string
         hint:
-          description: 附加提示码(例如 new_api_management_token_missing / management_token_rejected / management_token_scope_denied)
+          description: 附加提示码(例如 sub2api_key_without_group / upstream_auth / new_api_management_token_missing / management_token_rejected / management_token_scope_denied)
           type: string
         suggested_name:
           description: 推荐密钥名称:优先使用 group_name,为空时使用 token_name
@@ -21553,7 +22773,7 @@ components:
           description: 上游令牌名称
           type: string
         upstream_type:
-          description: 识别出的上游类型(例如 new_api)
+          description: 识别出的上游类型(例如 sub2api / new_api)
           type: string
       required:
         - found
@@ -22671,6 +23891,12 @@ components:
         privacyFilterUpstreamLockedByPlatform:
           description: 锁定来自平台全局设置时为 true
           type: boolean
+        purpose:
+          description: 用途:standard=常规密钥;create=创作密钥
+          enum:
+            - standard
+            - create
+          type: string
         revealable:
           description: 当前请求者能否经 revealMemberLLMKey 查看完整内容:持有 llm_token:reveal_member、key 有效且保存了可恢复的密文
           type: boolean
@@ -22719,6 +23945,7 @@ components:
         - secretRecoverable
         - name
         - status
+        - purpose
         - createdAt
         - routeStrategy
         - allowedProviderGroupIds
@@ -24747,7 +25974,7 @@ components:
           description: 规则指向的目录规范名;通配符规则是通配符原文
           type: string
         reason:
-          description: stale = 上游已不再提供;duplicate = 与手工精确规则重复
+          description: stale = 上游已不再提供或不满足同步白名单;duplicate = 与手工精确规则重复
           enum:
             - stale
             - duplicate
@@ -25322,7 +26549,7 @@ components:
           readOnly: true
           type: string
         body:
-          description: 请求体(脱敏、截断)
+          description: 请求体(脱敏、截断);成员视角与没有 request_archive:read 时为空
           type: string
         event:
           $ref: "#/components/schemas/ModerationEventView"
@@ -25332,14 +26559,14 @@ components:
           description: 请求头(不含凭证类头),只给 inspect 身份
           type: object
         matched:
-          description: 命中片段,只给 inspect 身份
+          description: 命中片段,只给同时持有 inspect 与 request_archive:read 的身份
           type: string
         prompt:
-          description: 交给决策模型或命中规则的提示词(脱敏、截断)
+          description: 交给决策模型或命中规则的提示词(脱敏、截断);成员视角与没有 request_archive:read 时为空
           type: string
         trace:
           $ref: "#/components/schemas/Trace"
-          description: 按入站端点解析的请求消息;无法解析时缺省
+          description: 按入站端点解析的请求消息;无法解析、成员视角与没有 request_archive:read 时缺省
       required:
         - event
         - prompt
@@ -25476,9 +26703,11 @@ components:
         requestId:
           type: string
         score:
+          description: 触发类别的分数(0..100);成员视角缺省
           format: int64
           type: integer
         threshold:
+          description: 该类别生效的阈值(百分比);成员视角缺省
           format: int64
           type: integer
         trigger:
@@ -25777,7 +27006,7 @@ components:
         groupNames:
           additionalProperties:
             type: string
-          description: 限制前后各分组的名称(分组 ID → 名称);已删除的分组缺省
+          description: 限制前后各分组的名称(分组 ID → 名称);已删除的分组缺省;成员视角为空
           type: object
         id:
           type: string
@@ -26330,6 +27559,9 @@ components:
           items:
             $ref: "#/components/schemas/MyUsageAdjustment"
           type: array
+        cacheGuarantee:
+          $ref: "#/components/schemas/UsageCostBreakdownCacheGuarantee"
+          description: 缓存系数兜底生效摘要;未触发兜底时省略
         costUnits:
           description: 按用户计费的金额(units)
           format: int64
@@ -30843,6 +32075,12 @@ components:
             type: string
           maxItems: 5000
           type: array
+        inclusions:
+          description: 草稿的同步白名单规则(通配符含 * 或关键字,忽略大小写):非空时只同步匹配至少一条规则的上游模型
+          items:
+            type: string
+          maxItems: 200
+          type: array
         keyId:
           description: 复用已保存密钥的凭据
           type: string
@@ -33472,7 +34710,7 @@ components:
           readOnly: true
           type: string
         llmTokenTotal:
-          description: 绑定该分组的未吊销 LLM token 总数;非零时阻止删除分组
+          description: 绑定该分组的未吊销 LLM token 总数;删除分组时默认阻止删除,也可选择改绑或停用
           format: int64
           type: integer
         llmTokens:
@@ -33932,6 +35170,7 @@ components:
           format: date-time
           type: string
         description:
+          description: 仅管理员可见的分组描述
           type:
             - string
             - "null"
@@ -35023,7 +36262,7 @@ components:
           minimum: 0
           type: integer
         credential_type:
-          description: 凭据类型(由密钥内容得出):api_key=普通字符串密钥;service_account=Google Cloud 服务账号 JSON;azure_api_key=Azure OpenAI 资源密钥;azure_entra=Entra ID 应用凭据;volc_speech=火山引擎豆包语音凭据;bce_ak_sk=百度智能云 AK/SK
+          description: 凭据类型(由密钥内容得出):api_key=普通字符串密钥;service_account=Google Cloud 服务账号 JSON;azure_api_key=Azure OpenAI 资源密钥;azure_entra=Entra ID 应用凭据;volc_speech=火山引擎豆包语音凭据;bce_ak_sk=百度智能云 AK/SK;aliyun_ak_sk=阿里云 AK/SK
           enum:
             - api_key
             - service_account
@@ -35031,6 +36270,7 @@ components:
             - azure_entra
             - volc_speech
             - bce_ak_sk
+            - aliyun_ak_sk
           type: string
         disabled_at:
           description: 停用时间(RFC3339;未停用或早于该列时省略)
@@ -35054,6 +36294,11 @@ components:
           type: boolean
         model_sync_exclusions:
           description: 上游模型同步不再新增的名字:管理员从白名单移除的上游条目(精确规则是模型规范名或服务名字,通配符规则是通配符原文);名字回到白名单时移出
+          items:
+            type: string
+          type: array
+        model_sync_inclusions:
+          description: 上游模型同步白名单规则(通配符含 * 或关键字,忽略大小写);空列表 = 同步上游全部模型
           items:
             type: string
           type: array
@@ -35127,6 +36372,7 @@ components:
         - provider_group_ids
         - model_whitelist
         - model_sync_exclusions
+        - model_sync_inclusions
         - model_sync_enabled
         - capability_overrides
         - sip_webhook_secret_configured
@@ -45302,7 +46548,7 @@ components:
           format: int64
           type: integer
         description:
-          description: 用户可见的分组描述
+          description: 仅管理员可见的分组描述(仅持有 provider:read 权限的调用方返回)
           type: string
         disabledBy:
           description: 被上级停用时的停用层级(organization 或 team);未被上级停用时省略
@@ -47116,6 +48362,12 @@ components:
             type: string
           maxItems: 5000
           type: array
+        model_sync_inclusions:
+          description: 整体替换上游模型同步白名单规则(省略=不改动;空数组=清空,同步上游全部模型)
+          items:
+            type: string
+          maxItems: 200
+          type: array
         model_whitelist:
           description: 整体替换密钥模型白名单(省略=不改动;空数组 422,code=30010)
           items:
@@ -47895,7 +49147,7 @@ components:
       additionalProperties: false
       properties:
         group:
-          description: 上游分组名(CCHP 与 new-api 提供;sub2api 不返回分组名)
+          description: 上游分组名(CCHP、Sub2API >= v0.2.25 与 new-api 提供)
           type: string
         groupRatio:
           description: 分组倍率
@@ -49217,6 +50469,9 @@ components:
           items:
             $ref: "#/components/schemas/UsageCostBreakdownAttempt"
           type: array
+        cacheGuarantee:
+          $ref: "#/components/schemas/UsageCostBreakdownCacheGuarantee"
+          description: 缓存系数兜底生效摘要;未触发兜底时省略
         containers:
           description: 请求里出现的容器(创建容器,或 Responses 里新建的代码执行与 Shell 容器)已经结算的计费段:容器按活跃分钟计费,每段最多 20 分钟
           items:
@@ -49266,6 +50521,51 @@ components:
         - attemptNo
         - subtotalUnits
         - lines
+      type: object
+    UsageCostBreakdownCacheGuarantee:
+      additionalProperties: false
+      properties:
+        actualCacheReadTokens:
+          description: 上游实际命中的缓存读 token
+          format: int64
+          type: integer
+        actualCoefficientPpm:
+          description: 上游实际缓存系数(PPM)
+          format: int64
+          type: integer
+        billedCostUnits:
+          description: 兜底后实际向用户计费的金额(units)
+          format: int64
+          type: integer
+        discountUnits:
+          description: 缓存系数兜底为用户减免的金额(units,等于 originalCostUnits - billedCostUnits)
+          format: int64
+          type: integer
+        floorCoefficientPpm:
+          description: 生效规则的最低缓存系数下限(PPM,100% = 1000000)
+          format: int64
+          type: integer
+        guaranteedCacheReadTokens:
+          description: 兜底后向用户计费的缓存读 token
+          format: int64
+          type: integer
+        originalCostUnits:
+          description: 未兜底时按上游真实用量核算的原价(units)
+          format: int64
+          type: integer
+        theoreticalTokens:
+          description: 分组前缀台账识别的理论可缓存 token
+          format: int64
+          type: integer
+      required:
+        - floorCoefficientPpm
+        - actualCoefficientPpm
+        - theoreticalTokens
+        - actualCacheReadTokens
+        - guaranteedCacheReadTokens
+        - originalCostUnits
+        - billedCostUnits
+        - discountUnits
       type: object
     UsageCostBreakdownContainer:
       additionalProperties: false
@@ -54217,11 +55517,32 @@ components:
         - paidUnits
         - orderId
       type: object
-    WalletRechargeTierView:
+    WalletRechargeTierChannelOverrideView:
       additionalProperties: false
       properties:
-        amountUnits:
-          description: 到账面额(credit units)
+        benefitType:
+          description: 优惠方式:none(无优惠)/ discount(充值折扣)/ bonus(充值额外赠送)
+          enum:
+            - none
+            - discount
+            - bonus
+          type: string
+        bonusPercent:
+          format: int64
+          maximum: 500
+          minimum: 0
+          type: integer
+        bonusUnits:
+          description: 该渠道下额外赠送额度(credit units)
+          format: int64
+          type: integer
+        channelIds:
+          description: 适用的支付渠道 ID 列表
+          items:
+            type: string
+          type: array
+        deliverUnits:
+          description: 该渠道下最终到账总额(credit units)
           format: int64
           type: integer
         discountPercent:
@@ -54230,13 +55551,72 @@ components:
           minimum: 0
           type: integer
         payableUnits:
-          description: 折后实付(credit units):面额 × (100 − discountPercent) / 100;按档位充值的支付订单 amountUnits 必须等于它
+          description: 该渠道下实付额度(credit units)
+          format: int64
+          type: integer
+      required:
+        - channelIds
+        - benefitType
+        - discountPercent
+        - bonusPercent
+        - payableUnits
+        - bonusUnits
+        - deliverUnits
+      type: object
+    WalletRechargeTierView:
+      additionalProperties: false
+      properties:
+        amountUnits:
+          description: 档位基准面额(credit units)
+          format: int64
+          type: integer
+        benefitType:
+          description: 默认优惠方式:none(无优惠)/ discount(充值折扣)/ bonus(充值额外赠送)
+          enum:
+            - none
+            - discount
+            - bonus
+          type: string
+        bonusPercent:
+          format: int64
+          maximum: 500
+          minimum: 0
+          type: integer
+        bonusUnits:
+          description: 默认额外赠送额度(credit units):赠送模式为面额 × bonusPercent / 100,其余为 0
+          format: int64
+          type: integer
+        channelIds:
+          description: 可选适用支付渠道 ID 列表;省略或为空表示适用于全部支付渠道
+          items:
+            type: string
+          type: array
+        channelOverrides:
+          description: 可选按支付渠道覆盖的优惠规则
+          items:
+            $ref: "#/components/schemas/WalletRechargeTierChannelOverrideView"
+          type: array
+        deliverUnits:
+          description: 默认最终到账总额(credit units):赠送模式为面额 + 赠送额,其余为面额
+          format: int64
+          type: integer
+        discountPercent:
+          format: int64
+          maximum: 90
+          minimum: 0
+          type: integer
+        payableUnits:
+          description: 默认实付额度(credit units):折扣模式为折后实付,其余为面额
           format: int64
           type: integer
       required:
         - amountUnits
+        - benefitType
         - discountPercent
+        - bonusPercent
         - payableUnits
+        - bonusUnits
+        - deliverUnits
       type: object
     WalletRechargesOutputBody:
       additionalProperties: false
@@ -55967,6 +57347,658 @@ paths:
       summary: 读取当前组织生效的控制台侧栏
       tags:
         - account
+  /api/account/create/agent-prompt:
+    post:
+      description: 返回本人的创作密钥明文、密钥 ID 与创作页对本人可用的生成模型;还没有创作密钥时先签发。与 revealLLMToken 相同:经人机验证 gate(llm_token.reveal)与近期敏感认证,每次调用记一条 llm_token.reveal 审计。需要 task:submit 权限(org scope)。
+      operationId: getCreateAgentPrompt
+      parameters:
+        - description: 人机验证 proof(challenge gate 命中时携带)
+          in: header
+          name: X-CCH-Challenge-Proof
+          schema:
+            description: 人机验证 proof(challenge gate 命中时携带)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAgentPrompt"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 读取复制给外部 Agent 的连接信息
+      tags:
+        - create
+  /api/account/create/attachments:
+    post:
+      description: 上传一张图片(jpeg / png / webp)或一段视频(mp4 / quicktime),类型按内容识别，写入生效的任务结果存储。超过大小上限、或本人未过期的上传文件总大小到达上限时返回 413;类型不支持返回 415;没有生效的任务结果存储返回 409;每分钟上传数到达上限时返回 429。需要 task:submit 权限(org scope)。
+      operationId: uploadCreateAttachment
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              properties:
+                file:
+                  contentMediaType: application/octet-stream
+                  format: binary
+                  type: string
+              required:
+                - file
+              type: object
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAttachment"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 上传创作的输入文件
+      tags:
+        - create
+  /api/account/create/attachments/{attachmentId}/content:
+    get:
+      description: 本人上传的输入文件。控制面读出文件后流式返回，支持单段 Range 与 If-None-Match,多段 Range 按整份返回,不跳转。文件已过期或已删除返回 410(错误码 31100);文件所在的存储暂时不可用返回 503(错误码 10016)。需要 task:read 权限(org scope)。
+      operationId: getCreateAttachmentContent
+      parameters:
+        - description: 附件 ID
+          in: path
+          name: attachmentId
+          required: true
+          schema:
+            description: 附件 ID
+            maxLength: 64
+            minLength: 1
+            type: string
+        - description: 组织 ID;请求带了 X-CCH-Organization 请求头时以请求头为准
+          explode: false
+          in: query
+          name: organization
+          schema:
+            description: 组织 ID;请求带了 X-CCH-Organization 请求头时以请求头为准
+            format: uuid
+            type: string
+        - description: 字节范围
+          in: header
+          name: Range
+          schema:
+            description: 字节范围
+            type: string
+        - description: 上次响应的 ETag
+          in: header
+          name: If-None-Match
+          schema:
+            description: 上次响应的 ETag
+            type: string
+      responses:
+        "200":
+          content:
+            application/octet-stream:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: 文件内容
+          headers:
+            Accept-Ranges:
+              description: bytes
+              schema:
+                type: string
+            Content-Disposition:
+              description: 呈现方式与文件名
+              schema:
+                type: string
+            ETag:
+              description: 内容摘要
+              schema:
+                type: string
+        "206":
+          content:
+            application/octet-stream:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: 部分内容(带 Range)
+          headers:
+            Content-Range:
+              description: 返回的字节范围
+              schema:
+                type: string
+        "304":
+          description: 内容没有变化(If-None-Match)
+        "416":
+          description: Range 超出文件长度
+          headers:
+            Content-Range:
+              description: 文件长度
+              schema:
+                type: string
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 读取创作的输入文件
+      tags:
+        - create
+  /api/account/create/bootstrap:
+    get:
+      description: 返回本人在当前组织能否使用创作、默认模型、上次的选择、上传与在途限额，以及本人可选的自有密钥。需要 task:read 权限(org scope)。
+      operationId: getCreateBootstrap
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateBootstrap"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 创作的可用状态与初始设置
+      tags:
+        - create
+  /api/account/create/estimate:
+    post:
+      description: 按模型、密钥、参数与输入数量预估一次生成的花费;算不出来时 amountUnits 为 null。需要 task:read 权限(org scope)。
+      operationId: estimateCreateCost
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEstimateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateEstimate"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 创作的预估花费
+      tags:
+        - create
+  /api/account/create/models:
+    get:
+      description: 返回创作模型清单里的模型，按清单顺序，带这把密钥能否使用与原因、能力档案、典型耗时与单价。需要 task:read 权限(org scope)。
+      operationId: listCreateModels
+      parameters:
+        - description: default(创作默认密钥)或本人自有密钥的 ID
+          explode: false
+          in: query
+          name: key
+          schema:
+            default: default
+            description: default(创作默认密钥)或本人自有密钥的 ID
+            maxLength: 64
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateModelList"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 创作可用的生成模型
+      tags:
+        - create
+  /api/account/create/sessions:
+    get:
+      description: 本人的会话，按最近活动时间倒序。需要 task:read 权限(org scope)。
+      operationId: listCreateSessions
+      parameters:
+        - description: 分页 cursor,传入上一页响应的 nextCursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: 分页 cursor,传入上一页响应的 nextCursor
+            maxLength: 512
+            type: string
+        - description: 每页数量
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 30
+            description: 每页数量
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateSessionList"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 创作会话 cursor 分页
+      tags:
+        - create
+  /api/account/create/sessions/{sessionId}:
+    delete:
+      description: 删除会话、它的回合、回合生成的结果文件和只在这个会话里用过的上传文件;还没有开始的回合取消且不计费，能取消的任务一并取消。任务记录与扣费保留，任务历史里的文件显示为已删除。需要 task:submit 权限(org scope)。
+      operationId: deleteCreateSession
+      parameters:
+        - description: 会话 ID
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: 会话 ID
+            maxLength: 64
+            minLength: 1
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 删除创作会话
+      tags:
+        - create
+    patch:
+      description: 需要 task:submit 权限(org scope)。
+      operationId: renameCreateSession
+      parameters:
+        - description: 会话 ID
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: 会话 ID
+            maxLength: 64
+            minLength: 1
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSessionPatch"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateSession"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 重命名创作会话
+      tags:
+        - create
+  /api/account/create/sessions/{sessionId}/turns:
+    get:
+      description: 从最新往前翻页;页内按序号正序。需要 task:read 权限(org scope)。
+      operationId: listCreateSessionTurns
+      parameters:
+        - description: 会话 ID
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: 会话 ID
+            maxLength: 64
+            minLength: 1
+            type: string
+        - description: 分页 cursor,传入上一页响应的 prevCursor
+          explode: false
+          in: query
+          name: before
+          schema:
+            description: 分页 cursor,传入上一页响应的 prevCursor
+            maxLength: 512
+            type: string
+        - description: 每页数量
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            description: 每页数量
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateTurnPage"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 创作会话的回合 cursor 分页
+      tags:
+        - create
+  /api/account/create/turns:
+    post:
+      description: 把一次生成请求排进队列，由网关代本人发出;sessionId 为空时新建会话。支持 application/json 与 multipart/form-data(payload + 文件分段，inputs 中 kind=upload 通过 fileField 引用文件分段)。同一 Idempotency-Key 重放返回原回合，请求体不同时返回 409。参数不在模型的能力档案里、输入不可用、输入文件总大小超过上限或密钥不能用时返回 422;文件超过大小上限返回 413;文件类型不支持返回 415;在途回合、每分钟提交数或上传数到达上限时返回 429。需要 task:submit 权限(org scope)。
+      operationId: submitCreateTurn
+      parameters:
+        - description: 本次提交的幂等键
+          in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            description: 本次提交的幂等键
+            maxLength: 128
+            minLength: 1
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTurnSubmit"
+          multipart/form-data:
+            schema:
+              additionalProperties:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+              properties:
+                payload:
+                  description: JSON 编码的 CreateTurnSubmit;inputs 中 kind=upload 的项通过 fileField 引用同一次请求中的文件分段
+                  type: string
+              required:
+                - payload
+              type: object
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateTurnSubmitResult"
+          description: Accepted
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 提交一个创作回合
+      tags:
+        - create
+  /api/account/create/turns/{turnId}:
+    get:
+      description: 本人的一个回合。需要 task:read 权限(org scope)。
+      operationId: getCreateTurn
+      parameters:
+        - description: 回合 ID
+          in: path
+          name: turnId
+          required: true
+          schema:
+            description: 回合 ID
+            maxLength: 64
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateTurn"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 创作回合详情
+      tags:
+        - create
+  /api/account/create/turns/{turnId}/cancel:
+    post:
+      description: 排队中的回合直接取消;已建任务的回合按任务取消处理。不能取消时返回 409。需要 task:submit 权限(org scope)。
+      operationId: cancelCreateTurn
+      parameters:
+        - description: 回合 ID
+          in: path
+          name: turnId
+          required: true
+          schema:
+            description: 回合 ID
+            maxLength: 64
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateTurn"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 取消创作回合
+      tags:
+        - create
+  /api/account/create/turns/{turnId}/files/{fileId}/content:
+    get:
+      description: 本人回合的一个结果文件或它的预览图。控制面读出文件后流式返回，支持单段 Range 与 If-None-Match,多段 Range 按整份返回,不跳转。文件已过期或已删除返回 410(错误码 31100);尚未保存完成或保存失败返回 409(错误码 31101);文件所在的存储暂时不可用返回 503(错误码 10016)。预览图需要 task:read 权限,原文件另外需要 task:download 权限(org scope)。
+      operationId: getCreateTurnFileContent
+      parameters:
+        - description: 回合 ID
+          in: path
+          name: turnId
+          required: true
+          schema:
+            description: 回合 ID
+            maxLength: 64
+            minLength: 1
+            type: string
+        - description: 结果文件 ID
+          in: path
+          name: fileId
+          required: true
+          schema:
+            description: 结果文件 ID
+            maxLength: 64
+            minLength: 1
+            type: string
+        - description: original 原文件;preview 预览图(没有预览图的图片结果返回原文件)
+          explode: false
+          in: query
+          name: variant
+          schema:
+            default: original
+            description: original 原文件;preview 预览图(没有预览图的图片结果返回原文件)
+            enum:
+              - original
+              - preview
+            type: string
+        - description: 组织 ID;请求带了 X-CCH-Organization 请求头时以请求头为准
+          explode: false
+          in: query
+          name: organization
+          schema:
+            description: 组织 ID;请求带了 X-CCH-Organization 请求头时以请求头为准
+            format: uuid
+            type: string
+        - description: 字节范围
+          in: header
+          name: Range
+          schema:
+            description: 字节范围
+            type: string
+        - description: 上次响应的 ETag
+          in: header
+          name: If-None-Match
+          schema:
+            description: 上次响应的 ETag
+            type: string
+      responses:
+        "200":
+          content:
+            application/octet-stream:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: 文件内容
+          headers:
+            Accept-Ranges:
+              description: bytes
+              schema:
+                type: string
+            Content-Disposition:
+              description: 呈现方式与文件名
+              schema:
+                type: string
+            ETag:
+              description: 内容摘要
+              schema:
+                type: string
+        "206":
+          content:
+            application/octet-stream:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: 部分内容(带 Range)
+          headers:
+            Content-Range:
+              description: 返回的字节范围
+              schema:
+                type: string
+        "304":
+          description: 内容没有变化(If-None-Match)
+        "416":
+          description: Range 超出文件长度
+          headers:
+            Content-Range:
+              description: 文件长度
+              schema:
+                type: string
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 读取创作回合的结果文件
+      tags:
+        - create
   /api/account/default-org/join:
     post:
       description: 邮箱已验证的用户加入平台设置的默认组织及默认团队，角色为 org_user。注册关闭或未设默认组织返回 404；同事务写入 join_member 操作和审计。已属于组织或该用户的成员变更仍在进行时返回 409。
@@ -57382,7 +59414,7 @@ paths:
         - moderation-events
   /api/account/moderation/events:
     get:
-      description: 可见范围与请求记录相同(成员看自己的事件,团队管理员看团队范围,组织管理员看组织)。条件之间为「且」,同一字段的多个值为「或」。需要 moderation_event:read 权限(org scope)。
+      description: 可见范围与请求记录相同(成员看自己的事件,团队管理员看团队范围,组织管理员看组织)。条件之间为「且」,同一字段的多个值为「或」。没有 moderation_event:inspect、按本人或一把用户密钥读取时(成员视角)不含风险分数与阈值,按风险值排序返回 403。需要 moderation_event:read 权限(org scope)。
       operationId: listModerationEvents
       parameters:
         - description: 向下窄化的可见范围;省略时按身份推断
@@ -57406,12 +59438,12 @@ paths:
             description: scopeType 对应的实体 ID
             maxLength: 128
             type: string
-        - description: 精确匹配事件 ID、请求 ID、用户、密钥与供应商密钥 ID;模糊匹配模型、规则名、上游标签、决策模型与用户名称、邮箱
+        - description: 精确匹配事件 ID、请求 ID、用户与密钥 ID,模糊匹配模型与用户名称、邮箱;持有 moderation_event:inspect 时另外精确匹配供应商密钥 ID,模糊匹配规则名、上游标签与决策模型
           explode: false
           in: query
           name: q
           schema:
-            description: 精确匹配事件 ID、请求 ID、用户、密钥与供应商密钥 ID;模糊匹配模型、规则名、上游标签、决策模型与用户名称、邮箱
+            description: 精确匹配事件 ID、请求 ID、用户与密钥 ID,模糊匹配模型与用户名称、邮箱;持有 moderation_event:inspect 时另外精确匹配供应商密钥 ID,模糊匹配规则名、上游标签与决策模型
             maxLength: 256
             type: string
         - description: 开始时间(UTC RFC3339,含)
@@ -57597,12 +59629,12 @@ paths:
             description: scopeType 对应的实体 ID
             maxLength: 128
             type: string
-        - description: 精确匹配事件 ID、请求 ID、用户、密钥与供应商密钥 ID;模糊匹配模型、规则名、上游标签、决策模型与用户名称、邮箱
+        - description: 精确匹配事件 ID、请求 ID、用户与密钥 ID,模糊匹配模型与用户名称、邮箱;持有 moderation_event:inspect 时另外精确匹配供应商密钥 ID,模糊匹配规则名、上游标签与决策模型
           explode: false
           in: query
           name: q
           schema:
-            description: 精确匹配事件 ID、请求 ID、用户、密钥与供应商密钥 ID;模糊匹配模型、规则名、上游标签、决策模型与用户名称、邮箱
+            description: 精确匹配事件 ID、请求 ID、用户与密钥 ID,模糊匹配模型与用户名称、邮箱;持有 moderation_event:inspect 时另外精确匹配供应商密钥 ID,模糊匹配规则名、上游标签与决策模型
             maxLength: 256
             type: string
         - description: 开始时间(UTC RFC3339,含)
@@ -57793,12 +59825,12 @@ paths:
             description: scopeType 对应的实体 ID
             maxLength: 128
             type: string
-        - description: 精确匹配事件 ID、请求 ID、用户、密钥与供应商密钥 ID;模糊匹配模型、规则名、上游标签、决策模型与用户名称、邮箱
+        - description: 精确匹配事件 ID、请求 ID、用户与密钥 ID,模糊匹配模型与用户名称、邮箱;持有 moderation_event:inspect 时另外精确匹配供应商密钥 ID,模糊匹配规则名、上游标签与决策模型
           explode: false
           in: query
           name: q
           schema:
-            description: 精确匹配事件 ID、请求 ID、用户、密钥与供应商密钥 ID;模糊匹配模型、规则名、上游标签、决策模型与用户名称、邮箱
+            description: 精确匹配事件 ID、请求 ID、用户与密钥 ID,模糊匹配模型与用户名称、邮箱;持有 moderation_event:inspect 时另外精确匹配供应商密钥 ID,模糊匹配规则名、上游标签与决策模型
             maxLength: 256
             type: string
         - description: 开始时间(UTC RFC3339,含)
@@ -57933,7 +59965,7 @@ paths:
         - moderation-events
   /api/account/moderation/events/{eventId}:
     get:
-      description: 返回事件、请求体与按入站端点解析的请求消息。没有 moderation_event:inspect 的身份只看到请求体与判定结果,不含供应商、请求头与判定细节。需要 moderation_event:read 权限(org scope)。
+      description: 返回事件、请求体与按入站端点解析的请求消息。没有 moderation_event:inspect 的身份不含供应商、请求头与判定细节;成员视角(没有 inspect、按本人或一把用户密钥读取)只有事件本身,不含风险分数、阈值、提示词与请求体。提示词、请求体、解析后的消息与命中片段要 request_archive:read(与请求归档相同:组织关闭「组织管理员查看成员的请求内容」后组织管理员不再持有,团队管理员默认不持有,组织所有者与平台管理员不受影响),没有时为空。需要 moderation_event:read 权限(org scope)。
       operationId: getModerationEvent
       parameters:
         - description: 向下窄化的可见范围;省略时按身份推断
@@ -57987,7 +60019,7 @@ paths:
         - moderation-events
   /api/account/moderation/sanctions:
     get:
-      description: 最近优先。可见范围与拦截事件相同(成员看自己的冷却与惩罚,团队管理员看团队范围,组织管理员看组织)。需要 moderation_event:read 权限(org scope)。
+      description: 最近优先。可见范围与拦截事件相同(成员看自己的冷却与惩罚,团队管理员看团队范围,组织管理员看组织)。成员视角(没有 moderation_event:inspect、按本人或一把用户密钥读取)不含限制前后的分组、路由策略与解除人。需要 moderation_event:read 权限(org scope)。
       operationId: listModerationSanctions
       parameters:
         - description: 向下窄化的可见范围;省略时按身份推断
@@ -61540,7 +63572,7 @@ paths:
         - llm-tokens
   /api/account/orgs/{orgId}/llm-tokens/{tokenId}:
     delete:
-      description: 撤销当前组织的 LLM token(status→revoked,数据面 Verify 立即 ErrRevoked)+ 同 tx 强审计。只能撤销调用方本人的 token,他人 token 返回 404;撤销其他成员的密钥走用户管理的 revokeMemberLLMKey。需要 llm_token:revoke 权限或 token@self:delete(org scope)。
+      description: 撤销当前组织的 LLM token(status→revoked,数据面 Verify 立即 ErrRevoked)+ 同 tx 强审计。只能撤销调用方本人的 token,他人 token 返回 404;撤销其他成员的密钥走用户管理的 revokeMemberLLMKey。创作密钥改为在原行上换新内容(旧内容立即失效,停用、到期与各项限制保留,不返回明文)。需要 llm_token:revoke 权限或 token@self:delete(org scope)。
       operationId: revokeLLMToken
       parameters:
         - description: 组织 ID
@@ -61751,6 +63783,56 @@ paths:
         - managementBearer: []
         - apiKeySession: []
       summary: Reveal LLM token 明文(owner-scoped)
+      tags:
+        - llm-tokens
+  /api/account/orgs/{orgId}/llm-tokens/{tokenId}/rotate:
+    post:
+      description: 原地轮换调用方本人的一把 LLM token(常规密钥或创作密钥):签发新内容并保存可恢复的密文，旧内容立即失效，名称与设置不变;响应返回一次新明文。与 revealLLMToken 相同，经人机验证 gate(llm_token.reveal)与 10 分钟内的认证。不是所有者或不存在返回 404;已吊销或已过期返回 409。同事务写 llm_key.rotate 审计。需要 llm_token:update 权限或 token@self:write(org scope)。
+      operationId: rotateLLMToken
+      parameters:
+        - description: 组织 ID
+          in: path
+          name: orgId
+          required: true
+          schema:
+            description: 组织 ID
+            type: string
+        - description: LLM token (api_key) ID
+          in: path
+          name: tokenId
+          required: true
+          schema:
+            description: LLM token (api_key) ID
+            type: string
+        - description: 人机验证 proof(challenge gate 命中时携带)
+          in: header
+          name: X-CCH-Challenge-Proof
+          schema:
+            description: 人机验证 proof(challenge gate 命中时携带)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RotateMemberLLMKeyOutputBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 轮换自己的 LLM token
       tags:
         - llm-tokens
   /api/account/orgs/{orgId}/mail/readiness:
@@ -63127,7 +65209,7 @@ paths:
         - tokens
   /api/account/orgs/{orgId}/members/{userId}/llm-keys/{keyId}:
     delete:
-      description: 吊销本组织成员的一把 LLM key(status→revoked,网关立即拒绝)。已吊销时幂等。同事务写 llm_key.revoke 审计。目标规则同 listMemberLLMKeys。需要 member_llm_key:revoke 权限(org scope)。
+      description: 吊销本组织成员的一把 LLM key(status→revoked,网关立即拒绝)。创作密钥改为在原行上换新内容(旧内容立即失效,停用、到期与各项限制保留,不返回明文)。已吊销时幂等。同事务写 llm_key.revoke 审计。目标规则同 listMemberLLMKeys。需要 member_llm_key:revoke 权限(org scope)。
       operationId: revokeMemberLLMKey
       parameters:
         - in: path
@@ -63374,6 +65456,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/RotateMemberLLMKeyOutputBody"
           description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
         default:
           content:
             application/problem+json:
@@ -66699,7 +68785,7 @@ paths:
         - providers
   /api/account/orgs/{orgId}/provider-groups/{groupId}:
     delete:
-      description: 仍有未吊销的 LLM token 绑定该分组时返回 409(code=30012),消息列出绑定名称;绑定该分组的供应商密钥(含活跃与已吊销)会自动移出该分组(密钥本身保留),已吊销 LLM token 的绑定随分组一并清理。同一事务把该分组从本组织与全部团队的供应商分组设置、New API 分组同步目标设置里去掉,删除 scope 为该分组的限额策略、隐私过滤设置、配置声明与请求/响应覆写规则集。需要 provider:write(org scope)。
+      description: 默认(llmTokenAction=reject 或省略)在仍有未吊销 LLM token 绑定该分组时返回 409(code=30012),消息列出绑定名称;传入 llmTokenAction=reassign 与 targetProviderGroupId 可在同一事务把绑定该分组的未吊销 LLM token 改指到本组织另一分组(保序去重);传入 llmTokenAction=disable 可在同一事务停用绑定该分组的未吊销 LLM token 并移除该分组的绑定行(若原分组是密钥唯一有效分组则保留原非空白名单以保持 fail-closed,绝不放宽到全部分组)。绑定该分组的供应商密钥(含活跃与已吊销)会自动移出该分组(密钥本身保留),已吊销 LLM token 的绑定随分组一并清理。同一事务把该分组从本组织与全部团队的供应商分组设置、New API 分组同步目标设置里去掉,删除 scope 为该分组的限额策略、隐私过滤设置、配置声明与请求/响应覆写规则集。基础权限为 provider:write(org scope);当 reassign/disable 实际命中未吊销 LLM token 时,命中调用方本人密钥另需 llm_token:update 或 token@self:write,命中其他成员密钥另需 member_llm_key:update(reassign)或 member_llm_key:toggle(disable),且每位非本人所有者须符合成员管理目标规则(不能修改平台管理员或角色高于调用方的成员密钥,否则 403)。
       operationId: deleteProviderGroup
       parameters:
         - description: 组织 ID
@@ -66715,6 +68801,25 @@ paths:
           required: true
           schema:
             description: Provider Group ID
+            type: string
+        - description: 存在未吊销 LLM token 绑定该分组时的处置方式:reject(默认/省略)=返回 409 拒绝删除;reassign=把原分组绑定改指到 targetProviderGroupId 指定的分组;disable=停用绑定该分组的未吊销 LLM token
+          explode: false
+          in: query
+          name: llmTokenAction
+          schema:
+            default: reject
+            description: 存在未吊销 LLM token 绑定该分组时的处置方式:reject(默认/省略)=返回 409 拒绝删除;reassign=把原分组绑定改指到 targetProviderGroupId 指定的分组;disable=停用绑定该分组的未吊销 LLM token
+            enum:
+              - reject
+              - reassign
+              - disable
+            type: string
+        - description: llmTokenAction=reassign 时必填:将原分组绑定改指到的本组织另一供应商分组 ID(不能与 groupId 相同);其他处置方式不可提供
+          explode: false
+          in: query
+          name: targetProviderGroupId
+          schema:
+            description: llmTokenAction=reassign 时必填:将原分组绑定改指到的本组织另一供应商分组 ID(不能与 groupId 相同);其他处置方式不可提供
             type: string
       responses:
         "204":
@@ -66818,7 +68923,7 @@ paths:
         - providers
   /api/account/orgs/{orgId}/provider-groups/{groupId}/bindings:
     get:
-      description: 删除分组前展示:返回绑定该分组的未吊销 LLM token 与供应商密钥(每类总数 + 前 50 条,LLM token 按名称排序,供应商密钥按调度顺序排序)。仍有未吊销 LLM token 时删除分组返回 409(code=30012);绑定的供应商密钥会在删除分组时自动移出该分组(密钥本身保留)。需要 provider:read(org scope)。
+      description: 删除分组前展示:返回绑定该分组的未吊销 LLM token 与供应商密钥(每类总数 + 前 50 条,LLM token 按名称排序,供应商密钥按调度顺序排序)。仍有未吊销 LLM token 时默认删除分组返回 409(code=30012),也可在删除时指定 llmTokenAction=reassign(配合 targetProviderGroupId 改绑)或 disable(停用绑定密钥);绑定的供应商密钥会在删除分组时自动移出该分组(密钥本身保留)。需要 provider:read(org scope)。
       operationId: getProviderGroupBindings
       parameters:
         - description: 组织 ID
@@ -68806,7 +70911,7 @@ paths:
         - providers
   /api/account/orgs/{orgId}/providers/keys/model-sync/draft:
     post:
-      description: 为密钥编辑器里尚未保存的密钥草稿读取上游模型列表(与已保存密钥的同步同一读取:SDK Catalog 的 model/list 端点,出站策略校验,上游重定向在同一站点内逐跳校验后跟随,最多 3 跳),按草稿的白名单与密钥级重定向加上已保存的供应商级模型重定向规则(请求/响应覆写的 model_redirect 规则)算出将新增与删除的模型和改动的上游重定向;草稿的同步排除名单里的名字不新增。只读,不写白名单、覆写规则或模型目录;草稿里目录还没有的名字与新模型在保存密钥时解析或登记。需要 provider:read 权限(org scope)。
+      description: 为密钥编辑器里尚未保存的密钥草稿读取上游模型列表(与已保存密钥的同步同一读取:SDK Catalog 的 model/list 端点,出站策略校验,上游重定向在同一站点内逐跳校验后跟随,最多 3 跳),按草稿的白名单与密钥级重定向加上已保存的供应商级模型重定向规则(请求/响应覆写的 model_redirect 规则)算出将新增与删除的模型和改动的上游重定向;草稿的同步白名单(inclusions)非空时只保留命中规则的上游模型,同步排除名单(exclusions)里的名字不新增。只读,不写白名单、覆写规则或模型目录;草稿里目录还没有的名字与新模型在保存密钥时解析或登记。需要 provider:read 权限(org scope)。
       operationId: previewProviderKeyModelSyncDraft
       parameters:
         - description: 组织 ID
@@ -70421,7 +72526,7 @@ paths:
         - provider-keys
   /api/account/orgs/{orgId}/providers/{providerId}/keys/upstream/lookup:
     post:
-      description: 根据粘贴的 1..50 把未保存上游 API Key 只读查询 New API 令牌元数据(分组名、令牌名与推荐名称),绝不创建资源、绝不写库、绝不记录原始密钥。配置了管理令牌时优先精确查询 /api/token/search(1..5 把)或分页列举 /api/token/(并按需读 /api/user/self 补全默认分组);未配置管理令牌的 New API 站点在单把密钥且满足冷却限流预算时尽力读 /api/usage/token/ 并返回 hint=new_api_management_token_missing;非 New API 上游静默返回 found=false。需要 provider_key:write 权限(org scope)。
+      description: 根据粘贴的 1..50 把未保存上游 API Key 只读查询 Sub2API 或 New API 上游元数据(分组名、分组描述、令牌名与推荐名称),绝不创建资源、绝不写库、绝不记录原始密钥。配置了 New API 管理令牌时优先查询 New API(/api/token/search 或 /api/token/,按需读 /api/user/self 补全默认分组);未配置管理令牌时先探测 Sub2API(GET /v1/sub2api/billing?include=group,透传可选 Accept-Language 本地化分组名与描述),未识别为 Sub2API 时再回退 New API(/api/usage/token/,并按需返回 hint=new_api_management_token_missing);其他上游静默返回 found=false。需要 provider_key:write 权限(org scope)。
       operationId: lookupProviderKeysUpstream
       parameters:
         - description: 组织 ID
@@ -70437,6 +72542,12 @@ paths:
           required: true
           schema:
             description: Provider ID
+            type: string
+        - description: 可选语言偏好(透传给 Sub2API 返回本地化分组名与描述)
+          in: header
+          name: Accept-Language
+          schema:
+            description: 可选语言偏好(透传给 Sub2API 返回本地化分组名与描述)
             type: string
       requestBody:
         content:
@@ -70462,7 +72573,7 @@ paths:
         - bearerUserSession: []
         - managementBearer: []
         - apiKeySession: []
-      summary: 只读自动识别未保存 Provider Key 的上游元数据
+      summary: 只读自动识别未保存 Provider Key 的上游元数据(Sub2API / New API)
       tags:
         - provider-keys
   /api/account/orgs/{orgId}/providers/{providerId}/keys/{keyId}:
@@ -70559,7 +72670,7 @@ paths:
       tags:
         - provider-keys
     patch:
-      description: 更新 key 的非密钥字段(name/priority/weight/cost_multiplier_ppm/notes/provider_group_ids/bound_endpoint_ids/model_whitelist/model_sync_exclusions/model_sync_enabled/model_redirects/capability_overrides);api_key 改动走 rotate,本端点不改密钥。模型白名单不可为空(空数组 422,code=30010)。能力开关经配置系统在同一事务内发布(provider_key 与 provider_key_whitelist_rule scope)并写配置发布审计。payload 只记 updated_fields 与必要的 before/after + 同 tx 强审计。需要 provider_key:write 权限(org scope)。
+      description: 更新 key 的非密钥字段(name/priority/weight/cost_multiplier_ppm/notes/provider_group_ids/bound_endpoint_ids/model_whitelist/model_sync_exclusions/model_sync_inclusions/model_sync_enabled/model_redirects/capability_overrides);api_key 改动走 rotate,本端点不改密钥。模型白名单不可为空(空数组 422,code=30010)。能力开关经配置系统在同一事务内发布(provider_key 与 provider_key_whitelist_rule scope)并写配置发布审计。payload 只记 updated_fields 与必要的 before/after + 同 tx 强审计。需要 provider_key:write 权限(org scope)。
       operationId: updateProviderKey
       parameters:
         - description: 组织 ID
@@ -73576,7 +75687,7 @@ paths:
         - quota
   /api/account/quota/policies:
     get:
-      description: 列出当前组织(或 orgId 指定的可管理后代组织)的 quota policy(支持 scopeType / enabled 过滤 + cursor 分页)。需要 quota_policy:read 权限(org scope);后代组织还要求组织管理员角色与 view_descendant 层级授权;只持有 token@self:read 的成员只能按 scopeType=user_key + 本人 key,或 scopeType=user + 本人 ID 查询自己的限额。
+      description: 列出当前组织(或 orgId 指定的可管理后代组织)的 quota policy(支持 scopeType / enabled 过滤 + cursor 分页)。需要 quota_policy:read 权限(org scope);后代组织还要求组织管理员角色与 view_descendant 层级授权;非组织管理员成员(org_user)查询 team scope 时必须指定可见团队的 scopeId 且不能不带 scopeType 列出全组织策略;只持有 token@self:read 的成员只能按 scopeType=user_key + 本人 key,或 scopeType=user + 本人 ID 查询自己的限额。
       operationId: listQuotaPolicies
       parameters:
         - description: 目标组织 ID;省略或等于当前组织 = 当前组织。指向其他组织时,该组织必须是当前组织的可管理后代(组织管理员 + 层级授权 view_descendant / manage_descendant)。
@@ -73660,7 +75771,7 @@ paths:
       tags:
         - quota
     post:
-      description: 为当前组织(或 orgId 指定的可管理后代组织)的指定 scope 创建 quota policy;scopeType=organization / organization_member 时 scopeId 必须等于目标组织(否则 422);其余 scope 的 scopeId 必须指向目标组织的实体,不存在或属于其他组织时返回 422 referenced_resource_not_found(两种情况响应相同),实体校验与写入在同一事务;须落在租户权益内(超权益 403)。同 tx 写强审计。需要 quota_policy:write 权限(org scope);后代组织还要求组织管理员角色与 manage_descendant 层级授权。各层级的设置者:organization 只有平台管理员;organization_member 与 team 是组织管理员;user 是用户所在团队(含上级团队)的团队管理员与组织管理员;其余调用方 403。
+      description: 为当前组织(或 orgId 指定的可管理后代组织)的指定 scope 创建 quota policy;scopeType=organization / organization_member 时 scopeId 必须等于目标组织(否则 422);其余 scope 的 scopeId 必须指向目标组织的实体,不存在或属于其他组织时返回 422 referenced_resource_not_found(两种情况响应相同),实体校验与写入在同一事务;须落在租户权益内(超权益 403)。同 tx 写强审计。需要 quota_policy:write 权限(org scope);后代组织还要求组织管理员角色与 manage_descendant 层级授权。各层级的设置者:organization 只有平台管理员;organization_member 是组织管理员;team 是组织管理员及具有 manage_descendant 授权的上级团队的团队管理员(不能设置自己所在团队);user 是用户所在团队(含上级团队)的团队管理员与组织管理员;其余调用方 403。
       operationId: createQuotaPolicy
       parameters:
         - description: 目标组织 ID;省略或等于当前组织 = 当前组织。指向其他组织时,该组织必须是当前组织的可管理后代(组织管理员 + 层级授权 manage_descendant)。
@@ -73824,7 +75935,7 @@ paths:
         - quota
   /api/account/quota/status:
     get:
-      description: 列出目标组织(或 orgId 指定的可管理后代组织)里一个 scope 每个设有上限的维度,以及组织里其他层级设有上限、这个 scope 只计数的花费维度(limit = 0):上限、与准入一致的实时用量、余量、当前生效的窗口、清零时刻与下一个窗口的起点。团队的用量含下级团队,组织的用量含下级组织。需要 quota_policy:read 权限(org scope);organization scope 另要求能看到组织全部用量(组织管理员);只持有 token@self:read 的成员只能查询 scopeType=user + 本人 ID 或 scopeType=user_key + 本人密钥。用量不可读(没有 Dragonfly)时返回 503。
+      description: 列出目标组织(或 orgId 指定的可管理后代组织)里一个 scope 每个设有上限的维度,以及组织里其他层级设有上限、这个 scope 只计数的花费维度(limit = 0):上限、与准入一致的实时用量、余量、当前生效的窗口、清零时刻与下一个窗口的起点。团队的用量含下级团队,组织的用量含下级组织。需要 quota_policy:read 权限(org scope);organization scope 另要求能看到组织全部用量(组织管理员);非组织管理员成员查询 team scope 时只能查询其可见团队(本团队与有 view_descendant 授权的子团队);只持有 token@self:read 的成员只能查询 scopeType=user + 本人 ID 或 scopeType=user_key + 本人密钥。用量不可读(没有 Dragonfly)时返回 503。
       operationId: getQuotaStatus
       parameters:
         - description: 目标组织 ID;省略或等于当前组织 = 当前组织。指向其他组织时,该组织必须是当前组织的可管理后代(组织管理员 + 层级授权 view_descendant)。
@@ -75983,7 +78094,7 @@ paths:
         - usage-realtime
   /api/account/usage/leaderboard:
     get:
-      description: 返回当前组织按维度的 cost 排行(含分模型 children,供应商维另含按供应商密钥的 keyChildren;org-scoped)。需要 usage:read 权限(org scope);organization 维额外需要 usage:export,provider 维额外需要 usage:inspect(只有组织管理员持有),model 维额外需要 provider:read;costBasis=supplier(供应商成本口径)只对组织管理员开放(组织内用量可见范围为整个组织或全平台,与供应商密钥统计返回供应商成本、权限摘要 supplier_cost_visible 同一判定),其余身份 403 并写 guard.deny 审计。
+      description: 返回当前组织按维度的 cost 排行(含分模型 children,供应商维另含按供应商密钥的 keyChildren;org-scoped)。需要 usage:read 权限(org scope)以及对应维度的排行查看权限(user 维 leaderboard:users,team 维 leaderboard:teams,organization 维 leaderboard:organizations,provider 维 leaderboard:providers,model 维 leaderboard:models);costBasis=supplier(供应商成本口径)与平台成本行只对组织管理员开放(组织内用量可见范围为整个组织或全平台,与供应商密钥统计返回供应商成本、权限摘要 supplier_cost_visible 同一判定),其余身份 403 并写 guard.deny 审计。
       operationId: getUsageLeaderboard
       parameters:
         - description: 排行维度
@@ -77528,6 +79639,122 @@ paths:
         - managementBearer: []
         - apiKeySession: []
       summary: 请求归档的 Langfuse 副本地址
+      tags:
+        - usage
+  /api/account/usage/logs/{requestId}/archive/media:
+    get:
+      description: "从请求归档的单个分段按块路径(block.path)提取内联 base64 / data URL 附件。仅对经魔数校验的安全光栅图(image/png、image/jpeg、image/webp、image/gif)允许内联返回(Content-Disposition: inline),其余类型(含 SVG、HTML、脚本与文档)一律强制作为附件下载且绝不按可执行类型返回。preview=true(默认)时对大图按长边 640px 生成轻量缩略图，小图免重编码直出;preview=false 返回原始解码字节。请求有隐私过滤时按 variant 读取对应正文变体(原文变体需要 request_archive:reveal_original 并写 request_archive.read_original 审计)。按分段大小与解码缓冲占用控制面的读取内存预算，按独立媒体限频配额(RateMedia)限频，写审计。需要 request_archive:read 与 usage:inspect 权限(org scope,只有组织管理员持有,其余身份 403)。"
+      operationId: getUsageLogArchiveMedia
+      parameters:
+        - description: 逻辑请求 ID
+          in: path
+          name: requestId
+          required: true
+          schema:
+            description: 逻辑请求 ID
+            type: string
+        - description: 归档分段名(如 client/request.body、attempt/0/request.body、client/response.body、attempt/0/response.body)
+          explode: false
+          in: query
+          name: part
+          required: true
+          schema:
+            description: 归档分段名(如 client/request.body、attempt/0/request.body、client/response.body、attempt/0/response.body)
+            maxLength: 256
+            minLength: 1
+            type: string
+        - description: trace 块在分段内的路径(只接受 request/response/merged 开头的字段与数组下标，如 request.messages[2].content[1])
+          explode: false
+          in: query
+          name: path
+          required: true
+          schema:
+            description: trace 块在分段内的路径(只接受 request/response/merged 开头的字段与数组下标，如 request.messages[2].content[1])
+            maxLength: 512
+            minLength: 1
+            type: string
+        - description: 请求开始时间(RFC 3339,请求记录列表的 startedAt);带上时读取只查它所在的时间区间
+          explode: false
+          in: query
+          name: startedAt
+          schema:
+            description: 请求开始时间(RFC 3339,请求记录列表的 startedAt);带上时读取只查它所在的时间区间
+            type: string
+        - description: 是否对安全光栅图(PNG/JPEG/WebP/GIF)按需返回轻量缩略图(默认 true);false 返回原始解码字节
+          explode: false
+          in: query
+          name: preview
+          schema:
+            description: 是否对安全光栅图(PNG/JPEG/WebP/GIF)按需返回轻量缩略图(默认 true);false 返回原始解码字节
+            type: boolean
+        - description: "为 true 时强制以附件形式下载(Content-Disposition: attachment)"
+          explode: false
+          in: query
+          name: download
+          schema:
+            description: "为 true 时强制以附件形式下载(Content-Disposition: attachment)"
+            type: boolean
+        - description: 读取的正文变体:surrogate 替身，original 原文(需要 request_archive:reveal_original,读取写审计);不带时取 surrogate,记录只保存原文时取 original
+          explode: false
+          in: query
+          name: variant
+          schema:
+            description: 读取的正文变体:surrogate 替身，original 原文(需要 request_archive:reveal_original,读取写审计);不带时取 surrogate,记录只保存原文时取 original
+            enum:
+              - surrogate
+              - original
+            type: string
+      responses:
+        "200":
+          content:
+            "*/*":
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            application/octet-stream:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            application/pdf:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/gif:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/jpeg:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/png:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/webp:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: 提取出的内联附件字节(安全光栅图缩略图或原始解码字节)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 按需提取请求归档中的单个内联附件或缩略图
       tags:
         - usage
   /api/account/usage/logs/{requestId}/archive/raw/{part}:
@@ -80152,6 +82379,124 @@ paths:
         - managementBearer: []
         - apiKeySession: []
       summary: 读取 Cloudflare 公布的边缘网段
+      tags:
+        - admin-config
+  /api/admin/create/catalog-models:
+    get:
+      description: 按模型名升序分页返回平台目录里的图片与视频生成模型:模型名、显示名、厂商、生成类型、是否已定价。只有平台管理员可读取(config:read)。
+      operationId: listCreateCatalogModels
+      parameters:
+        - description: 按模型名或显示名搜索(包含匹配,不区分大小写)
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: 按模型名或显示名搜索(包含匹配,不区分大小写)
+            maxLength: 128
+            type: string
+        - description: 按生成类型筛选
+          explode: false
+          in: query
+          name: type
+          schema:
+            description: 按生成类型筛选
+            enum:
+              - image
+              - video
+            type: string
+        - description: 分页 cursor,传入上一页响应的 nextCursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: 分页 cursor,传入上一页响应的 nextCursor
+            maxLength: 512
+            type: string
+        - description: 每页数量
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 30
+            description: 每页数量
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateCatalogModelPage"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 搜索平台目录里的生成模型
+      tags:
+        - admin-config
+  /api/admin/create/models:
+    get:
+      description: 返回创作里可选的模型(create.models,按顺序)与每个模型在平台目录里的状态:是否在目录里、生成类型、是否已定价。只有平台管理员可读取(config:read)。
+      operationId: getCreateAdminModels
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAdminModelList"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 创作模型清单
+      tags:
+        - admin-config
+    put:
+      description: 整组替换创作模型清单(最多 50 个,不能重复)。每个模型都必须在平台目录里并且是图片或视频生成模型,否则返回 422 并指出是哪一个。经配置发布栈发布 create.models(同事务审计)。只有平台管理员可修改(config:write)。
+      operationId: updateCreateAdminModels
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAdminModelsUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAdminModelList"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 保存创作模型清单
       tags:
         - admin-config
   /api/admin/cron/jobs:

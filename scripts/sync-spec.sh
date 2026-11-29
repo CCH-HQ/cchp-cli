@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Re-export the CCHP control-plane spec and refresh everything derived from it.
+# Sync the committed CCHP control-plane export and refresh its derived files.
 #
 #   scripts/sync-spec.sh <path-to-CCHP-checkout>
 #   scripts/sync-spec.sh <tag>            (clones CCH-HQ/claude-code-hub-plus at that tag)
 #
-# The export runs `go run ./cmd/openapi-export` inside the CCHP tree, exactly as
-# CCHP's own `make openapi-export` does, so spec/upstream/control-plane.yaml is
-# byte for byte what CCHP generates.
+# CCHP commits its `go run ./cmd/openapi-export` output at the path below.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,10 +23,11 @@ else
 fi
 
 commit="$(git -C "$src" rev-parse HEAD)"
-tag="$(git -C "$src" describe --tags --exact-match HEAD)"
+tag="$(git -C "$src" tag --points-at "$commit" --list 'v*' --sort=-v:refname | head -n 1)"
 
-(cd "$src" && go run ./cmd/openapi-export -out "$repo_root/spec/upstream/control-plane.yaml")
+git -C "$src" show "$commit:api/openapi/generated/control-plane.yaml" > "$work/control-plane.yaml"
+cp "$work/control-plane.yaml" "$repo_root/spec/upstream/control-plane.yaml"
 cd "$repo_root"
 go run ./cmd/cchp-gen -lock -tag "$tag" -commit "$commit"
 go run ./cmd/cchp-gen
-echo "Synced spec from $tag ($commit). Review spec/cli-overlay.yaml and spec/operation-policy.yaml for new operations."
+echo "Synced spec from ${tag:-untagged commit} ($commit). Review spec/cli-overlay.yaml and spec/operation-policy.yaml for new operations."

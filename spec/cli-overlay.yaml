@@ -29,6 +29,7 @@ x-cchp-groups:
   - {name: billing, title: Billing and wallet, summary: "Balances, invoices, wallet, payments, finance events and quotas."}
   - {name: org, title: Organization, summary: "Organizations, members, teams, invitations, roles and audit logs."}
   - {name: tasks, title: Tasks, summary: "Background media tasks and their result files."}
+  - {name: create, title: Create, summary: "Generate images and videos, manage sessions and download results."}
   - {name: admin, title: Platform administration, summary: "Users, organizations, system settings and diagnostics across the platform."}
   - {name: safety, title: Safety and filters, summary: "Model safety rules, moderation, privacy filters, error rules, client definitions and client access."}
   - {name: overrides, title: Request overrides, summary: "Rules that rewrite requests and responses on their way through the gateway."}
@@ -1335,3 +1336,37 @@ actions:
   - {target: "$.paths['/api/account/wallet/referrals'].get", update: {x-cchp-group: billing, x-cli-name: referrals, x-cli-description: "List the people you referred."}}
   - {target: "$.paths['/api/account/wallet/spend/daily'].get", update: {x-cchp-group: billing, x-cli-name: daily-spend, x-cli-description: "Show your daily wallet spending."}}
   - {target: "$.paths['/api/account/wallet/storefront'].get", update: {x-cchp-group: billing, x-cli-name: store, x-cli-description: "List the plans you can buy."}}
+
+  - {target: "$.paths['/api/account/create/bootstrap'].get", update: {x-cchp-group: create, x-cli-name: bootstrap, x-cli-description: "Show your generation settings, keys and limits."}}
+  - {target: "$.paths['/api/account/create/models'].get", update: {x-cchp-group: create, x-cli-name: models, x-cli-description: "List generation models and their availability for your key."}}
+  - {target: "$.paths['/api/account/create/models'].get.parameters[?(@.name == 'key')]", update: {x-cli-description: "Your key ID or default for the Create key."}}
+  - {target: "$.paths['/api/account/create/estimate'].post", update: {x-cchp-group: create, x-cli-name: estimate, x-cli-description: "Estimate the cost of a generation request."}}
+  - {target: "$.paths['/api/account/create/attachments'].post", update: {x-cchp-group: create, x-cli-name: upload, x-cli-description: "Upload an input file for a turn."}}
+  - {target: "$.paths['/api/account/create/attachments/{attachmentId}/content'].get", update: {x-cchp-group: create, x-cli-name: download-attachment, x-cli-description: "Download an uploaded input file."}}
+  - {target: "$.paths['/api/account/create/attachments/{attachmentId}/content'].get.parameters[?(@.name == 'attachmentId')]", update: {x-cli-description: "Uploaded attachment ID."}}
+  - {target: "$.paths['/api/account/create/sessions'].get", update: {x-cchp-group: create, x-cli-name: history, x-cli-description: "List your generation sessions."}}
+  - {target: "$.paths['/api/account/create/sessions/{sessionId}'].patch", update: {x-cchp-group: create, x-cli-name: rename-session, x-cli-description: "Rename a generation session."}}
+  - {target: "$.paths['/api/account/create/sessions/{sessionId}'].delete", update: {x-cchp-group: create, x-cli-name: delete-session, x-cli-description: "Delete a generation session."}}
+  - {target: "$.paths['/api/account/create/sessions/{sessionId}/turns'].get", update: {x-cchp-group: create, x-cli-name: turns, x-cli-description: "List turns in a generation session."}}
+  - {target: "$.paths['/api/account/create/sessions/{sessionId}/turns'].get.parameters[?(@.name == 'before')]", update: {x-cli-description: "Use prevCursor from the last page to load earlier turns."}}
+  - {target: "$.paths['/api/account/create/turns'].post", update: {x-cchp-group: create, x-cli-name: submit, x-cli-description: "Submit a generation turn with a JSON request."}}
+  - {target: "$.paths['/api/account/create/turns'].post.requestBody.content['multipart/form-data']", remove: true}
+  - {target: "$.paths['/api/account/create/turns/{turnId}'].get", update: {x-cchp-group: create, x-cli-name: show, x-cli-description: "Show a generation turn and its results."}}
+  - {target: "$.paths['/api/account/create/turns/{turnId}/cancel'].post", update: {x-cchp-group: create, x-cli-name: cancel, x-cli-description: "Cancel a generation turn."}}
+  - {target: "$.paths['/api/account/create/turns/{turnId}/files/{fileId}/content'].get", update: {x-cchp-group: create, x-cli-name: download, x-cli-description: "Download a turn's result file or its preview."}}
+  - {target: "$.paths.*.*.parameters[?(@.name == 'turnId')]", update: {x-cli-description: "Generation turn ID."}}
+  - {target: "$.paths['/api/account/create/turns/{turnId}/files/{fileId}/content'].get.parameters[?(@.name == 'variant')]", update: {x-cli-description: "Download the original file or its preview."}}
+  - {target: "$.paths['/api/account/create/agent-prompt'].post", update: {x-cchp-group: create, x-cli-name: agent-prompt, x-cli-description: "Get your Create API key and available models for an external agent."}}
+  - {target: "$.paths['/api/admin/create/models'].get", update: {x-cchp-group: admin, x-cli-name: create-models, x-cli-description: "Show models configured for Create."}}
+  - {target: "$.paths['/api/admin/create/models'].put", update: {x-cchp-group: admin, x-cli-name: update-create-models, x-cli-description: "Replace the ordered list of models available in Create."}}
+  - {target: "$.paths['/api/admin/create/catalog-models'].get", update: {x-cchp-group: admin, x-cli-name: create-catalog-models, x-cli-description: "Search the platform catalog for generation models."}}
+  - {target: "$.paths['/api/admin/create/catalog-models'].get.parameters[?(@.name == 'type')]", update: {x-cli-description: "Filter by generation type (image or video)."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/llm-tokens/{tokenId}/rotate'].post", update: {x-cchp-group: llm-tokens, x-cli-name: rotate, x-cli-description: "Replace your LLM token with a new secret."}}
+  - {target: "$.paths['/api/account/usage/logs/{requestId}/archive/media'].get", update: {x-cchp-group: requests, x-cli-name: archive-media, x-cli-description: "Download an inline attachment or thumbnail from an archived request."}}
+  - {target: "$.paths['/api/account/usage/logs/{requestId}/archive/media'].get.parameters[?(@.name == 'part')]", update: {x-cli-description: "Archived part name, for example client/request.body."}}
+  - {target: "$.paths['/api/account/usage/logs/{requestId}/archive/media'].get.parameters[?(@.name == 'path')]", update: {x-cli-description: "Media block path within the archived part, for example request.messages[2].content[1]."}}
+  - {target: "$.paths['/api/account/usage/logs/{requestId}/archive/media'].get.parameters[?(@.name == 'preview')]", update: {x-cli-description: "Return a thumbnail for supported images. Set to false for original bytes."}}
+  - {target: "$.paths['/api/account/usage/logs/{requestId}/archive/media'].get.parameters[?(@.name == 'download')]", update: {x-cli-description: "Ask the server to mark the response as a downloadable attachment."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups/{groupId}'].delete.parameters[?(@.name == 'llmTokenAction')]", update: {x-cli-description: "When active tokens use this group, reject deletion (default), reassign the tokens, or disable them."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups/{groupId}'].delete.parameters[?(@.name == 'targetProviderGroupId')]", update: {x-cli-description: "Replacement group in this organization. Required only when reassigning tokens."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/keys/upstream/lookup'].post.parameters[?(@.name == 'Accept-Language')]", update: {x-cli-description: "Preferred language for upstream group names and descriptions."}}
