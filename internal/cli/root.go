@@ -85,6 +85,9 @@ func (a *app) groupCommand(g catalog.Group) *cobra.Command {
 	if g.Name == "import" {
 		cmd.AddCommand(a.importRunCommand())
 	}
+	if g.Name == "create" {
+		a.addCreateWorkflows(cmd)
+	}
 	return cmd
 }
 

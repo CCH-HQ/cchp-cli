@@ -15,6 +15,25 @@ version: 1
 defaults:
   risk: write
 operations:
+  cancelCreateTurn: {risk: destructive, permission: "task:submit"}
+  deleteCreateSession: {risk: destructive, permission: "task:submit"}
+  estimateCreateCost: {risk: read, permission: "task:read"}
+  getCreateAdminModels: {risk: read, retry: true, permission: "config:read"}
+  getCreateAgentPrompt: {risk: write, permission: "task:submit", secret_fields: [apiKey]}
+  getCreateAttachmentContent: {risk: read, retry: true, permission: "task:read"}
+  getCreateBootstrap: {risk: read, retry: true, permission: "task:read"}
+  getCreateTurn: {risk: read, retry: true, permission: "task:read"}
+  getCreateTurnFileContent: {risk: read, retry: true, permission: "task:read", note: "Original files also require task:download."}
+  getUsageLogArchiveMedia: {risk: read, retry: true, permission: "request_archive:read", note: "Also requires usage:inspect."}
+  listCreateCatalogModels: {risk: read, retry: true, permission: "config:read", pagination: {style: cursor, param: cursor, limit_param: limit, next: nextCursor, items: items}}
+  listCreateModels: {risk: read, retry: true, permission: "task:read"}
+  listCreateSessionTurns: {risk: read, retry: true, permission: "task:read", pagination: {style: cursor, param: before, limit_param: limit, next: prevCursor, items: items}}
+  listCreateSessions: {risk: read, retry: true, permission: "task:read", pagination: {style: cursor, param: cursor, limit_param: limit, next: nextCursor, items: items}}
+  renameCreateSession: {risk: write, permission: "task:submit"}
+  rotateLLMToken: {risk: destructive, permission: "llm_token:update", secret_fields: [plaintext]}
+  submitCreateTurn: {risk: write, permission: "task:submit"}
+  updateCreateAdminModels: {risk: write, permission: "config:write"}
+  uploadCreateAttachment: {risk: write, permission: "task:submit"}
   abortConfigExperiment: {risk: destructive, permission: "config:publish"}
   acceptInvitation: {risk: write}
   activateLLMKeyAccountSetupTOTP: {risk: write}

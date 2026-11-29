@@ -29,8 +29,8 @@ make sync-spec UPSTREAM=v1.0.7                 # clone that tag and export
 make sync-spec UPSTREAM=../claude-code-hub-plus # or export from a checkout
 ```
 
-`scripts/sync-spec.sh` runs `go run ./cmd/openapi-export` inside the CCHP tree,
-writes `spec/upstream/control-plane.yaml`, records the tag, commit and sha256 in
+`scripts/sync-spec.sh` copies the OpenAPI export committed at the CCHP checkout's
+HEAD into `spec/upstream/control-plane.yaml`, records the commit, optional release tag and sha256 in
 `spec/source.lock.json`, and runs the generator.
 
 The generator then lists what needs attention, for example:
