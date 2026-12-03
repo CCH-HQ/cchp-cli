@@ -279,7 +279,8 @@ actions:
   - {target: "$.paths['/api/account/preferences'].patch", update: {x-cchp-group: account, x-cli-name: update-preferences, x-cli-description: "Change your preferences."}}
   - {target: "$.paths['/api/account/request-log-config'].get", update: {x-cchp-group: account, x-cli-name: request-log-settings, x-cli-description: "Show how the request log screen is set up for you."}}
   - {target: "$.paths['/api/account/permissions/summary'].get", update: {x-cchp-group: account, x-cli-name: permissions, x-cli-description: "Show which actions you may perform, after your token's limits."}}
-  - {target: "$.paths['/api/admin/whoami'].get", update: {x-cchp-group: account, x-cli-name: whoami, x-cli-description: "Show who the current credential belongs to."}}
+  - {target: "$.paths['/api/account/whoami'].get", update: {x-cchp-group: account, x-cli-name: whoami, x-cli-description: "Show who the current credential belongs to."}}
+  - {target: "$.paths['/api/admin/whoami'].get", update: {x-cchp-group: admin, x-cli-name: whoami, x-cli-description: "Show who the current platform administrator credential belongs to."}}
   - {target: "$.paths['/api/account/avatars/{userId}/{file}'].get", update: {x-cchp-group: account, x-cli-name: avatar, x-cli-description: "Download a user's avatar image.", x-cli-ignore: true, x-cchp-exclude-reason: "The server rejects management tokens for this self-service action; it needs a signed-in browser session."}}
   - {target: "$.paths['/api/account/passkeys'].get", update: {x-cchp-group: account, x-cli-description: "List your passkeys."}}
   - {target: "$.paths['/api/account/passkeys/begin'].post", update: {x-cchp-group: account, x-cli-description: "Start registering a passkey."}}
@@ -582,8 +583,6 @@ actions:
   - {target: "$.paths['/api/account/device/inspect'].post", update: {x-cchp-group: sign-in, x-cli-description: "Show a pending CLI sign-in request."}}
   - {target: "$.paths['/api/auth/device/code'].post", update: {x-cchp-group: sign-in, x-cli-description: "Start a CLI device sign-in.", x-cli-ignore: true, x-cchp-exclude-reason: "Device sign-in creates CLI user sessions; cchp signs in with a management token."}}
   - {target: "$.paths['/api/auth/device/token'].post", update: {x-cchp-group: sign-in, x-cli-description: "Collect the session of a CLI device sign-in.", x-cli-ignore: true, x-cchp-exclude-reason: "Device sign-in creates CLI user sessions; cchp signs in with a management token."}}
-  - {target: "$.paths['/api/security/cap/challenge'].post", update: {x-cchp-group: sign-in, x-cli-description: "Get a proof-of-work puzzle for human verification.", x-cli-ignore: true, x-cchp-exclude-reason: "Human verification is completed in the browser; cchp reports it and never solves or skips it."}}
-  - {target: "$.paths['/api/security/cap/redeem'].post", update: {x-cchp-group: sign-in, x-cli-description: "Submit a proof-of-work solution for human verification.", x-cli-ignore: true, x-cchp-exclude-reason: "Human verification is completed in the browser; cchp reports it and never solves or skips it."}}
   - {target: "$.paths['/api/security/challenges'].post", update: {x-cchp-group: sign-in, x-cli-description: "Start a human verification challenge.", x-cli-ignore: true, x-cchp-exclude-reason: "Human verification is completed in the browser; cchp reports it and never solves or skips it."}}
   - {target: "$.paths['/api/security/challenges/{challengeId}/verify'].post", update: {x-cchp-group: sign-in, x-cli-description: "Verify a human verification challenge and get a proof.", x-cli-ignore: true, x-cchp-exclude-reason: "Human verification is completed in the browser; cchp reports it and never solves or skips it."}}
   - {target: "$.paths['/api/setup/administrator'].post", update: {x-cchp-group: sign-in, x-cli-description: "Create the first platform administrator during installation."}}
@@ -648,6 +647,9 @@ actions:
 
   # ── Public ──
   - {target: "$.paths['/api/public/catalog/models'].get", update: {x-cchp-group: public, x-cli-name: models, x-cli-description: "List the public model catalog with prices and capabilities."}}
+  - {target: "$.paths['/api/public/catalog/models'].get.parameters[?(@.name == 'vendor')]", update: {x-cli-description: "Filter by vendor (comma-separated, matches any)."}}
+  - {target: "$.paths['/api/public/catalog/models'].get.parameters[?(@.name == 'capability')]", update: {x-cli-description: "Filter by required capabilities (comma-separated: vision, function_calling, reasoning, prompt_caching)."}}
+  - {target: "$.paths['/api/public/catalog/models'].get.parameters[?(@.name == 'recommended')]", update: {x-cli-description: "Return only recommended models (up to 5)."}}
   - {target: "$.paths['/api/public/catalog/models/{modelId}'].get", update: {x-cchp-group: public, x-cli-name: model, x-cli-description: "Show one public catalog model's entry formats, native and converted formats and available groups."}}
   - {target: "$.paths['/api/public/catalog/models/{modelId}/clients'].get", update: {x-cchp-group: public, x-cli-name: model-clients, x-cli-description: "Show which clients use a model most (last 30 days)."}}
   - {target: "$.paths['/api/public/catalog/models/{modelId}/extras'].get", update: {x-cchp-group: public, x-cli-name: model-extras, x-cli-description: "Show a model's extra cloud price table details."}}
@@ -656,9 +658,16 @@ actions:
   - {target: "$.paths['/api/status/groups'].get", update: {x-cchp-group: public, x-cli-name: status, x-cli-description: "Show availability history for each provider group's top models."}}
   - {target: "$.paths['/api/status/groups/{groupSlug}'].get", update: {x-cchp-group: public, x-cli-name: group-status, x-cli-description: "Show availability history for one provider group."}}
   - {target: "$.paths['/api/status/groups/{groupSlug}/performance'].get", update: {x-cchp-group: public, x-cli-name: group-model-performance, x-cli-description: "Show one model's performance history in a provider group."}}
+  - {target: "$.paths['/api/public/referral/{slug}'].get", update: {x-cchp-group: public, x-cli-name: referral, x-cli-description: "Show the invitee reward for a referral code."}}
+  - {target: "$.paths['/api/public/referral/{slug}'].get.parameters[?(@.name == 'slug')]", update: {x-cli-description: "Referral code slug from /r/<slug>."}}
+  - {target: "$.paths['/api/public/storefront'].get", update: {x-cchp-group: public, x-cli-name: storefront, x-cli-description: "Show the public storefront summary of recommended models, availability, payment methods and plans."}}
+  - {target: "$.paths['/api/public/storefront'].get.parameters[?(@.name == 'locale')]", update: {x-cli-description: "Preferred language for the storefront; defaults to the site's default language."}}
 
   # ── Models ──
   - {target: "$.paths['/api/account/catalog/models'].get", update: {x-cchp-group: models, x-cli-name: catalog, x-cli-description: "List the model catalog you can use."}}
+  - {target: "$.paths['/api/account/catalog/models'].get.parameters[?(@.name == 'vendor')]", update: {x-cli-description: "Filter by vendor (comma-separated, matches any)."}}
+  - {target: "$.paths['/api/account/catalog/models'].get.parameters[?(@.name == 'capability')]", update: {x-cli-description: "Filter by required capabilities (comma-separated: vision, function_calling, reasoning, prompt_caching)."}}
+  - {target: "$.paths['/api/account/catalog/models'].get.parameters[?(@.name == 'recommended')]", update: {x-cli-description: "Return only recommended models (up to 5)."}}
   - {target: "$.paths['/api/account/catalog/models/{modelId}'].get", update: {x-cchp-group: models, x-cli-name: catalog-model, x-cli-description: "Show one catalog model's entry formats, native and converted formats and available groups."}}
   - {target: "$.paths['/api/account/catalog/models/{modelId}/clients'].get", update: {x-cchp-group: models, x-cli-name: catalog-clients, x-cli-description: "Show which clients use a model most."}}
   - {target: "$.paths['/api/account/catalog/models/{modelId}/extras'].get", update: {x-cchp-group: models, x-cli-name: catalog-extras, x-cli-description: "Show a model's extra cloud price table details."}}
@@ -917,6 +926,7 @@ actions:
 
   # ── Payments ──
   - {target: "$.paths['/api/account/wallet/payment/channels'].get", update: {x-cchp-group: billing, x-cli-name: payment-methods, x-cli-description: "List the payment methods your wallet can use."}}
+  - {target: "$.paths['/api/account/wallet/payment/channels/{channelId}/icon'].get", update: {x-cchp-group: billing, x-cli-name: payment-method-icon, x-cli-description: "Download the icon of a payment method visible in your wallet."}}
   - {target: "$.paths['/api/account/wallet/payment/orders'].post", update: {x-cchp-group: billing, x-cli-name: create-payment, x-cli-description: "Create a wallet payment order."}}
   - {target: "$.paths['/api/account/wallet/payment/orders/{orderId}'].get", update: {x-cchp-group: billing, x-cli-name: payment, x-cli-description: "Show a wallet payment order."}}
   - {target: "$.paths['/api/account/wallet/payment/orders/{orderId}/cancel'].post", update: {x-cchp-group: billing, x-cli-name: cancel-payment, x-cli-description: "Cancel a wallet payment order."}}
@@ -926,6 +936,7 @@ actions:
   - {target: "$.paths['/api/admin/payment/channels/{channelId}'].delete", update: {x-cchp-group: admin, x-cli-name: delete-payment-channel, x-cli-description: "Delete a payment channel; existing orders are kept."}}
   - {target: "$.paths['/api/admin/payment/channels/{channelId}'].patch", update: {x-cchp-group: admin, x-cli-name: update-payment-channel, x-cli-description: "Change a payment channel; empty secrets keep their current value."}}
   - {target: "$.paths['/api/admin/payment/channels/{channelId}/test'].post", update: {x-cchp-group: admin, x-cli-name: test-payment-channel, x-cli-description: "Check a payment channel's credentials and gateway."}}
+  - {target: "$.paths['/api/admin/payment/channels/{channelId}/icon'].get", update: {x-cchp-group: admin, x-cli-name: payment-channel-icon, x-cli-description: "Download the icon of a payment channel."}}
   - {target: "$.paths['/api/admin/payment/orders'].post", update: {x-cchp-group: admin, x-cli-name: create-custom-order, x-cli-description: "Create a custom payment order for a user."}}
   - {target: "$.paths['/api/admin/payment/orders/{orderId}'].get", update: {x-cchp-group: admin, x-cli-name: custom-order, x-cli-description: "Show a custom payment order."}}
   - {target: "$.paths['/api/admin/payment/orders/{orderId}/cancel'].post", update: {x-cchp-group: admin, x-cli-name: cancel-custom-order, x-cli-description: "Cancel a pending custom payment order."}}
@@ -1341,22 +1352,18 @@ actions:
   - {target: "$.paths['/api/account/create/models'].get", update: {x-cchp-group: create, x-cli-name: models, x-cli-description: "List generation models and their availability for your key."}}
   - {target: "$.paths['/api/account/create/models'].get.parameters[?(@.name == 'key')]", update: {x-cli-description: "Your key ID or default for the Create key."}}
   - {target: "$.paths['/api/account/create/estimate'].post", update: {x-cchp-group: create, x-cli-name: estimate, x-cli-description: "Estimate the cost of a generation request."}}
-  - {target: "$.paths['/api/account/create/attachments'].post", update: {x-cchp-group: create, x-cli-name: upload, x-cli-description: "Upload an input file for a turn."}}
-  - {target: "$.paths['/api/account/create/attachments/{attachmentId}/content'].get", update: {x-cchp-group: create, x-cli-name: download-attachment, x-cli-description: "Download an uploaded input file."}}
-  - {target: "$.paths['/api/account/create/attachments/{attachmentId}/content'].get.parameters[?(@.name == 'attachmentId')]", update: {x-cli-description: "Uploaded attachment ID."}}
   - {target: "$.paths['/api/account/create/sessions'].get", update: {x-cchp-group: create, x-cli-name: history, x-cli-description: "List your generation sessions."}}
   - {target: "$.paths['/api/account/create/sessions/{sessionId}'].patch", update: {x-cchp-group: create, x-cli-name: rename-session, x-cli-description: "Rename a generation session."}}
   - {target: "$.paths['/api/account/create/sessions/{sessionId}'].delete", update: {x-cchp-group: create, x-cli-name: delete-session, x-cli-description: "Delete a generation session."}}
   - {target: "$.paths['/api/account/create/sessions/{sessionId}/turns'].get", update: {x-cchp-group: create, x-cli-name: turns, x-cli-description: "List turns in a generation session."}}
   - {target: "$.paths['/api/account/create/sessions/{sessionId}/turns'].get.parameters[?(@.name == 'before')]", update: {x-cli-description: "Use prevCursor from the last page to load earlier turns."}}
-  - {target: "$.paths['/api/account/create/turns'].post", update: {x-cchp-group: create, x-cli-name: submit, x-cli-description: "Submit a generation turn with a JSON request."}}
-  - {target: "$.paths['/api/account/create/turns'].post.requestBody.content['multipart/form-data']", remove: true}
+  - {target: "$.paths['/api/account/create/turns'].post", update: {x-cchp-group: create, x-cli-name: submit, x-cli-description: "Submit a generation turn as JSON or with local files."}}
   - {target: "$.paths['/api/account/create/turns/{turnId}'].get", update: {x-cchp-group: create, x-cli-name: show, x-cli-description: "Show a generation turn and its results."}}
   - {target: "$.paths['/api/account/create/turns/{turnId}/cancel'].post", update: {x-cchp-group: create, x-cli-name: cancel, x-cli-description: "Cancel a generation turn."}}
   - {target: "$.paths['/api/account/create/turns/{turnId}/files/{fileId}/content'].get", update: {x-cchp-group: create, x-cli-name: download, x-cli-description: "Download a turn's result file or its preview."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'turnId')]", update: {x-cli-description: "Generation turn ID."}}
   - {target: "$.paths['/api/account/create/turns/{turnId}/files/{fileId}/content'].get.parameters[?(@.name == 'variant')]", update: {x-cli-description: "Download the original file or its preview."}}
-  - {target: "$.paths['/api/account/create/agent-prompt'].post", update: {x-cchp-group: create, x-cli-name: agent-prompt, x-cli-description: "Get your Create API key and available models for an external agent."}}
+  - {target: "$.paths['/api/account/create/agent-prompt'].post", update: {x-cchp-group: create, x-cli-name: agent-prompt, x-cli-description: "Issue a least-privilege Create management token and list available models for an external agent."}}
   - {target: "$.paths['/api/admin/create/models'].get", update: {x-cchp-group: admin, x-cli-name: create-models, x-cli-description: "Show models configured for Create."}}
   - {target: "$.paths['/api/admin/create/models'].put", update: {x-cchp-group: admin, x-cli-name: update-create-models, x-cli-description: "Replace the ordered list of models available in Create."}}
   - {target: "$.paths['/api/admin/create/catalog-models'].get", update: {x-cchp-group: admin, x-cli-name: create-catalog-models, x-cli-description: "Search the platform catalog for generation models."}}
@@ -1370,3 +1377,26 @@ actions:
   - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups/{groupId}'].delete.parameters[?(@.name == 'llmTokenAction')]", update: {x-cli-description: "When active tokens use this group, reject deletion (default), reassign the tokens, or disable them."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups/{groupId}'].delete.parameters[?(@.name == 'targetProviderGroupId')]", update: {x-cli-description: "Replacement group in this organization. Required only when reassigning tokens."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/keys/upstream/lookup'].post.parameters[?(@.name == 'Accept-Language')]", update: {x-cli-description: "Preferred language for upstream group names and descriptions."}}
+
+  - {target: "$.paths['/api/admin/site-assets'].post", update: {x-cchp-group: admin, x-cli-name: upload-site-asset, x-cli-description: "Upload a site image asset (icon, logo or QR code)."}}
+  - {target: "$.paths['/api/admin/site-assets'].post.parameters[?(@.name == 'scope')]", update: {x-cli-description: "Storefront scope key: global:* or organization:{orgId}."}}
+  - {target: "$.paths['/api/admin/site-assets'].post.parameters[?(@.name == 'purpose')]", update: {x-cli-description: "Asset purpose: icon, logo or qr."}}
+  - {target: "$.paths['/api/admin/site-assets'].post.parameters[?(@.name == 'url')]", update: {x-cli-description: "HTTPS image URL for the server to download instead of reading a request body."}}
+  - {target: "$.paths['/api/admin/storefront/draft'].get", update: {x-cchp-group: admin, x-cli-name: storefront-draft, x-cli-description: "Show the open storefront draft for a scope."}}
+  - {target: "$.paths['/api/admin/storefront/draft'].put", update: {x-cchp-group: admin, x-cli-name: save-storefront-draft, x-cli-description: "Save changes to the storefront draft for a scope."}}
+  - {target: "$.paths['/api/admin/storefront/draft'].delete", update: {x-cchp-group: admin, x-cli-name: discard-storefront-draft, x-cli-description: "Discard the open storefront draft for a scope."}}
+  - {target: "$.paths['/api/admin/storefront/draft'].*.parameters[?(@.name == 'scope')]", update: {x-cli-description: "Storefront scope key: global:* or organization:{orgId}."}}
+  - {target: "$.paths['/api/admin/storefront/draft'].*.parameters[?(@.name == 'If-Match')]", update: {x-cli-description: "Expected draft version; fails with 409 if the draft changed."}}
+  - {target: "$.paths['/api/admin/storefront/preview'].get", update: {x-cchp-group: admin, x-cli-name: storefront-preview, x-cli-description: "Preview storefront settings with any open draft applied."}}
+  - {target: "$.paths['/api/admin/storefront/preview'].get.parameters[?(@.name == 'scope')]", update: {x-cli-description: "Storefront scope key: global:* or organization:{orgId}."}}
+  - {target: "$.paths['/api/admin/storefront/preview'].get.parameters[?(@.name == 'locale')]", update: {x-cli-description: "Language to preview; defaults to the site's default language."}}
+  - {target: "$.paths['/api/admin/storefront/publish'].post", update: {x-cchp-group: admin, x-cli-name: publish-storefront, x-cli-description: "Publish the open storefront draft for a scope."}}
+  - {target: "$.paths['/api/admin/storefront/publish'].post.parameters[?(@.name == 'scope')]", update: {x-cli-description: "Storefront scope key: global:* or organization:{orgId}."}}
+  - {target: "$.paths['/api/admin/storefront/publish'].post.parameters[?(@.name == 'If-Match')]", update: {x-cli-description: "Expected draft version; fails with 409 if the draft changed."}}
+  - {target: "$.paths['/api/admin/storefront/publications'].get", update: {x-cchp-group: admin, x-cli-name: storefront-publications, x-cli-description: "List recent storefront publications for a scope."}}
+  - {target: "$.paths['/api/admin/storefront/publications'].get.parameters[?(@.name == 'scope')]", update: {x-cli-description: "Storefront scope key: global:* or organization:{orgId}."}}
+  - {target: "$.paths['/api/admin/storefront/publications/{version}/restore'].post", update: {x-cchp-group: admin, x-cli-name: restore-storefront-publication, x-cli-description: "Load a previous storefront publication into the draft without publishing."}}
+  - {target: "$.paths['/api/admin/storefront/publications/{version}/restore'].post.parameters[?(@.name == 'scope')]", update: {x-cli-description: "Storefront scope key: global:* or organization:{orgId}."}}
+  - {target: "$.paths['/api/admin/storefront/publications/{version}/restore'].post.parameters[?(@.name == 'version')]", update: {x-cli-description: "Storefront publication version to restore into the draft."}}
+  - {target: "$.paths['/api/admin/storefront/publications/{version}/restore'].post.parameters[?(@.name == 'overwrite')]", update: {x-cli-description: "Overwrite an existing open draft instead of failing with 409."}}
+  - {target: "$.paths['/api/admin/storefront/publications/{version}/restore'].post.parameters[?(@.name == 'If-Match')]", update: {x-cli-description: "Expected open draft version to overwrite."}}

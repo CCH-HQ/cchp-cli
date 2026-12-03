@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strings"
 
@@ -177,13 +178,25 @@ func (a *app) whoamiCommand() *cobra.Command {
 		Short: "Show who the current token belongs to",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			op, err := a.lookup("getWhoami")
+			op, err := a.lookup("getAccountWhoami")
 			if err != nil {
 				return err
 			}
 			res, err := a.runner.Run(cmd.Context(), runner.Options{Op: op, Agent: a.agent, Timeout: a.timeout, DryRun: a.dryRun})
 			if err != nil {
-				return err
+				if f, ok := errors.AsType[*contract.Failure](err); ok && !a.dryRun && f.Status == http.StatusNotFound {
+					fallback, ferr := a.lookup("getWhoami")
+					if ferr != nil {
+						return err
+					}
+					res, err = a.runner.Run(cmd.Context(), runner.Options{Op: fallback, Agent: a.agent, Timeout: a.timeout, DryRun: a.dryRun})
+					if err != nil {
+						return err
+					}
+					op = fallback
+				} else {
+					return err
+				}
 			}
 			return a.emit(op, res)
 		},

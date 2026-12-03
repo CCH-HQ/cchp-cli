@@ -99,10 +99,11 @@ type Param struct {
 
 // Body describes the request body.
 type Body struct {
-	ContentType string   `json:"content_type"`
-	Required    bool     `json:"required"`
-	Kind        string   `json:"kind"` // json, multipart, binary
-	FileFields  []string `json:"file_fields,omitempty"`
+	ContentType           string   `json:"content_type"`
+	Required              bool     `json:"required"`
+	Kind                  string   `json:"kind"` // json, multipart, binary
+	FileFields            []string `json:"file_fields,omitempty"`
+	MultipartPayloadField string   `json:"multipart_payload_field,omitempty"`
 }
 
 // Response describes the success response.

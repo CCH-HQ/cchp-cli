@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -280,5 +284,150 @@ func TestReadsAreRetriedOnServerErrors(t *testing.T) {
 	}
 	if res.Status != 200 || rec.count() != 2 {
 		t.Fatalf("status %d after %d requests", res.Status, rec.count())
+	}
+}
+
+func TestMultipartPayloadAndFiles(t *testing.T) {
+	dir := t.TempDir()
+	pngPath := filepath.Join(dir, "ref.png")
+	// Minimal PNG signature so http.DetectContentType returns image/png.
+	pngBytes := []byte("\x89PNG\r\n\x1a\nfake-png-payload")
+	if err := os.WriteFile(pngPath, pngBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	jpgPath := filepath.Join(dir, "second.jpg")
+	jpgBytes := []byte("\xff\xd8\xff\xe0fake-jpeg-payload")
+	if err := os.WriteFile(jpgPath, jpgBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotAuth, gotIdem, gotOrg string
+	var gotPayload string
+	type partInfo struct {
+		filename, contentType string
+		data                  []byte
+	}
+	gotFiles := map[string]partInfo{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		gotIdem = r.Header.Get("Idempotency-Key")
+		gotOrg = r.Header.Get("X-CCH-Organization")
+		mt, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || mt != "multipart/form-data" {
+			t.Errorf("content-type = %q (%v)", r.Header.Get("Content-Type"), err)
+			w.WriteHeader(400)
+			return
+		}
+		mr := multipart.NewReader(r.Body, params["boundary"])
+		for {
+			p, err := mr.NextPart()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				t.Errorf("NextPart: %v", err)
+				break
+			}
+			b, _ := io.ReadAll(p)
+			if p.FormName() == "payload" {
+				gotPayload = string(b)
+			} else {
+				gotFiles[p.FormName()] = partInfo{
+					filename:    p.FileName(),
+					contentType: p.Header.Get("Content-Type"),
+					data:        b,
+				}
+			}
+			_ = p.Close()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Request-Id", "req-mp-1")
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"turn":{"id":"turn-mp-1"}}`))
+	}))
+	defer srv.Close()
+
+	payload := `{"model":"paint","key":"default","prompt":"hello","inputs":[{"kind":"upload","fileField":"file_0"},{"kind":"upload","fileField":"file_1"}]}`
+	res, err := newEngine(t, srv.URL).Do(context.Background(), engine.Request{
+		Op:                    op(t, "submitCreateTurn"),
+		Flags:                 []engine.Flag{{Name: "idempotency-key", Value: "idem-mp-1"}},
+		Headers:               []string{"X-CCH-Organization: org-1"},
+		JSONBody:              []byte(payload),
+		MultipartPayloadField: "payload",
+		FormFiles:             map[string]string{"file_0": pngPath, "file_1": jpgPath},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != http.StatusAccepted || res.Header.Get("X-Request-Id") != "req-mp-1" {
+		t.Fatalf("unexpected result: status=%d header=%v", res.Status, res.Header)
+	}
+	if gotAuth != "Bearer "+testToken || gotIdem != "idem-mp-1" || gotOrg != "org-1" {
+		t.Fatalf("headers auth=%q idem=%q org=%q", gotAuth, gotIdem, gotOrg)
+	}
+	if gotPayload != payload {
+		t.Fatalf("payload mismatch:\n got %s\nwant %s", gotPayload, payload)
+	}
+	if f0 := gotFiles["file_0"]; f0.filename != "ref.png" || f0.contentType != "image/png" || string(f0.data) != string(pngBytes) {
+		t.Fatalf("file_0 mismatch: %+v", f0)
+	}
+	if f1 := gotFiles["file_1"]; f1.filename != "second.jpg" || f1.contentType != "image/jpeg" || string(f1.data) != string(jpgBytes) {
+		t.Fatalf("file_1 mismatch: %+v", f1)
+	}
+}
+
+func TestMultipartDryRunSendsNothing(t *testing.T) {
+	dir := t.TempDir()
+	pngPath := filepath.Join(dir, "ref.png")
+	if err := os.WriteFile(pngPath, []byte("\x89PNG\r\n\x1a\n1234"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := &recorder{}
+	srv := httptest.NewServer(rec)
+	defer srv.Close()
+
+	payload := `{"model":"paint","key":"default","prompt":"hello","inputs":[{"kind":"upload","fileField":"file_0"}]}`
+	planned, err := newEngine(t, srv.URL).Plan(context.Background(), engine.Request{
+		Op:                    op(t, "submitCreateTurn"),
+		Flags:                 []engine.Flag{{Name: "idempotency-key", Value: "idem-dry"}},
+		JSONBody:              []byte(payload),
+		MultipartPayloadField: "payload",
+		FormFiles:             map[string]string{"file_0": pngPath},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.count() != 0 {
+		t.Fatalf("dry run reached server %d times", rec.count())
+	}
+	if planned.Method != http.MethodPost || !strings.HasSuffix(planned.URL, "/api/account/create/turns") {
+		t.Fatalf("planned %s %s", planned.Method, planned.URL)
+	}
+	if got := planned.Header.Get("Authorization"); got != "Bearer [redacted]" {
+		t.Fatalf("dry run auth header %q", got)
+	}
+	if got := planned.Header.Get("Content-Type"); !strings.HasPrefix(got, "multipart/form-data") {
+		t.Fatalf("dry run content-type %q", got)
+	}
+	if string(planned.Body) != payload {
+		t.Fatalf("planned body %s", planned.Body)
+	}
+}
+
+func TestMultipartMissingFileIsNotSent(t *testing.T) {
+	rec := &recorder{}
+	srv := httptest.NewServer(rec)
+	defer srv.Close()
+	_, err := newEngine(t, srv.URL).Do(context.Background(), engine.Request{
+		Op:                    op(t, "submitCreateTurn"),
+		JSONBody:              []byte(`{"model":"paint","key":"default","prompt":"hi"}`),
+		MultipartPayloadField: "payload",
+		FormFiles:             map[string]string{"file_0": filepath.Join(t.TempDir(), "missing.png")},
+	})
+	if _, ok := errors.AsType[*engine.NotSentError](err); !ok {
+		t.Fatalf("want NotSentError, got %T %v", err, err)
+	}
+	if rec.count() != 0 {
+		t.Fatalf("server should not be contacted, got %d requests", rec.count())
 	}
 }

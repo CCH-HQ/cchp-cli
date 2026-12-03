@@ -135,12 +135,19 @@ func (r *Runner) Identity(ctx context.Context) (*auth.Identity, error) {
 	return id, nil
 }
 
-// Whoami asks the server who the credential belongs to: getWhoami for the
-// token and its organization, getMe for the person's email and name.
+// Whoami asks the server who the credential belongs to: getAccountWhoami for
+// the token and its organization (falling back to getWhoami on older servers
+// that predate /api/account/whoami), and getMe for the person's email and name.
 func (r *Runner) Whoami(ctx context.Context, cred *auth.Credential) (*auth.Identity, error) {
 	var id auth.Identity
-	if err := r.readJSON(ctx, cred, "getWhoami", &id); err != nil {
-		return nil, err
+	if err := r.readJSON(ctx, cred, "getAccountWhoami", &id); err != nil {
+		if f, ok := errors.AsType[*contract.Failure](err); ok && f.Status == http.StatusNotFound {
+			if err2 := r.readJSON(ctx, cred, "getWhoami", &id); err2 != nil {
+				return nil, err2
+			}
+		} else {
+			return nil, err
+		}
 	}
 	var me struct {
 		User struct {
@@ -491,7 +498,7 @@ func (r *Runner) prepareBody(req *engine.Request, o Options) error {
 	}
 	switch op.Body.Kind {
 	case "json":
-		if len(o.FormFiles) > 0 {
+		if len(o.FormFiles) > 0 && op.Body.MultipartPayloadField == "" {
 			return contract.Fail(contract.KindUsage, contract.ExitUsage, "%s takes a JSON body; use --body-file", op.ID)
 		}
 		raw := o.Body
@@ -513,6 +520,27 @@ func (r *Runner) prepareBody(req *engine.Request, o Options) error {
 			return err
 		}
 		req.JSONBody = bytes.TrimSpace(raw)
+		if len(o.FormFiles) > 0 {
+			for name, path := range o.FormFiles {
+				if name == op.Body.MultipartPayloadField {
+					return contract.Fail(contract.KindUsage, contract.ExitUsage, "--form-file cannot use reserved field %q", name)
+				}
+				info, err := os.Stat(path)
+				if err != nil {
+					return contract.Fail(contract.KindUsage, contract.ExitUsage, "--form-file %s: %v", name, err)
+				}
+				if info.IsDir() {
+					return contract.Fail(contract.KindUsage, contract.ExitUsage, "--form-file %s: %s is a directory", name, path)
+				}
+				f, err := os.Open(path)
+				if err != nil {
+					return contract.Fail(contract.KindUsage, contract.ExitUsage, "--form-file %s: %v", name, err)
+				}
+				_ = f.Close()
+			}
+			req.MultipartPayloadField = op.Body.MultipartPayloadField
+			req.FormFiles = o.FormFiles
+		}
 	case "multipart":
 		if o.BodyFile != "" {
 			return contract.Fail(contract.KindUsage, contract.ExitUsage, "%s uploads files; use --form-file %s=<path>", op.ID, strings.Join(op.Body.FileFields, "|"))
@@ -533,7 +561,13 @@ func (r *Runner) prepareBody(req *engine.Request, o Options) error {
 		}
 		req.FormFiles = o.FormFiles
 	case "binary":
-		if o.BodyFile == "" || o.BodyFile == "-" {
+		if o.BodyFile == "" {
+			if op.Body.Required {
+				return contract.Fail(contract.KindUsage, contract.ExitUsage, "%s uploads a file; pass --body-file <path>", op.ID)
+			}
+			return nil
+		}
+		if o.BodyFile == "-" {
 			return contract.Fail(contract.KindUsage, contract.ExitUsage, "%s uploads a file; pass --body-file <path>", op.ID)
 		}
 		if _, err := os.Stat(o.BodyFile); err != nil {
@@ -660,6 +694,28 @@ func dryRunView(op *catalog.Operation, planned *engine.PlannedRequest, req engin
 		},
 	}
 	switch {
+	case req.MultipartPayloadField != "" && len(req.FormFiles) > 0:
+		masked, err := redact.JSON(req.JSONBody)
+		if err != nil {
+			return nil, fmt.Errorf("the engine built a body that is not JSON: %w", err)
+		}
+		view.Body = masked
+		names := make([]string, 0, len(req.FormFiles))
+		for k := range req.FormFiles {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		parts := make([]string, 0, len(names)+1)
+		parts = append(parts, req.MultipartPayloadField+"=JSON")
+		for _, k := range names {
+			path := req.FormFiles[k]
+			entry := k + "=" + filepath.Base(path)
+			if info, err := os.Stat(path); err == nil {
+				entry = fmt.Sprintf("%s=%s (%d bytes)", k, filepath.Base(path), info.Size())
+			}
+			parts = append(parts, entry)
+		}
+		view.BodyText = "(multipart upload: " + strings.Join(parts, ", ") + ")"
 	case req.JSONBody != nil:
 		masked, err := redact.JSON(planned.Body)
 		if err != nil {
