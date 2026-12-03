@@ -1,5 +1,39 @@
 # Changelog
 
+## [v0.2.4] - 2026-12-03
+
+### Changed
+
+- `cchp create generate --reference` now sends local reference files directly
+  with the prompt in a single `multipart/form-data` request to
+  `POST /api/account/create/turns` instead of pre-uploading attachments to CCHP.
+  Offline `--dry-run` now works with `--reference` and previews both the JSON
+  payload and attached file sizes.
+- `cchp create submit` (`submitCreateTurn`) accepts repeatable `--form-file
+  field=path` flags alongside `--body-file` to send JSON `payload` and local
+  files together in one multipart request.
+- `cchp create retry` accepts repeatable `--reference` flags to re-attach local
+  files when retrying failed turns whose original inputs were uploaded files.
+- `cchp whoami`, `cchp login` and `cchp status` now use
+  `GET /api/account/whoami` (`getAccountWhoami`), falling back to
+  `GET /api/admin/whoami` on HTTP 404 for older CCHP servers.
+- Synced the embedded control-plane spec to CCHP commit `765fb650c241`
+  (872 operations), adding public storefront/referral reads, payment channel
+  icons, storefront draft/publish/restore, `admin upload-site-asset`, and
+  catalog model filters (`--vendor`, `--capability`, `--recommended`).
+
+### Added
+
+- `--reference-url`, `--reference-video-url` and `--result TASK_ID:FILE_ID` on
+  `cchp create generate` for external HTTPS reference media and reusing previous
+  generated results.
+
+### Removed
+
+- `cchp create upload` (`uploadCreateAttachment`), `cchp create
+  download-attachment` (`getCreateAttachmentContent`) and `--attachment` on
+  `cchp create generate`: CCHP no longer stores user-uploaded attachments.
+
 ## [v0.2.3] - 2026-11-29
 
 - Added `cchp create` for CCHP servers with the Create tab. Discover supported
