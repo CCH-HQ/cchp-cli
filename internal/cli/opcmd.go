@@ -106,6 +106,9 @@ func (a *app) opCommand(op *catalog.Operation, use string, hidden bool) *cobra.C
 		switch op.Body.Kind {
 		case "json":
 			flags.StringVar(&of.bodyFile, "body-file", "", "JSON request body file; - reads standard input. Sent exactly as written.")
+			if op.Body.MultipartPayloadField != "" {
+				flags.StringArrayVar(&of.formFiles, "form-file", nil, "Local file to upload alongside the JSON "+op.Body.MultipartPayloadField+" in a multipart request, as field=path (repeatable).")
+			}
 		case "binary":
 			flags.StringVar(&of.bodyFile, "body-file", "", "File to upload as the request body.")
 		case "multipart":
@@ -155,7 +158,11 @@ func opLong(op *catalog.Operation) string {
 		fmt.Fprintf(&b, "Needs the %s permission.\n", op.Policy.Permission)
 	}
 	if op.Body != nil && op.Body.Kind == "json" {
-		fmt.Fprintf(&b, "Body: JSON via --body-file. See the fields with: cchp schema %s\n", op.ID)
+		if op.Body.MultipartPayloadField != "" {
+			fmt.Fprintf(&b, "Body: JSON via --body-file (add --form-file field=path to attach local files in one multipart request). See the fields with: cchp schema %s\n", op.ID)
+		} else {
+			fmt.Fprintf(&b, "Body: JSON via --body-file. See the fields with: cchp schema %s\n", op.ID)
+		}
 	}
 	return b.String()
 }
@@ -199,6 +206,9 @@ func (a *app) runOperation(cmd *cobra.Command, op *catalog.Operation, of *opFlag
 		name, path, ok := strings.Cut(ff, "=")
 		if !ok || name == "" || path == "" {
 			return contract.Fail(contract.KindUsage, contract.ExitUsage, "--form-file takes field=path, got %q", ff)
+		}
+		if _, dup := formFiles[name]; dup {
+			return contract.Fail(contract.KindUsage, contract.ExitUsage, "--form-file %q was given more than once", name)
 		}
 		formFiles[name] = path
 	}

@@ -39,3 +39,30 @@ func TestResponseInfoClassifiesBinarySchemasAsDownloads(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestBodyDetectsDualJSONMultipart(t *testing.T) {
+	node := map[string]any{
+		"requestBody": map[string]any{
+			"required": true,
+			"content": map[string]any{
+				"application/json": map[string]any{
+					"schema": map[string]any{"type": "object"},
+				},
+				"multipart/form-data": map[string]any{
+					"schema": map[string]any{
+						"type":     "object",
+						"required": []any{"payload"},
+						"properties": map[string]any{
+							"payload": map[string]any{"type": "string"},
+						},
+						"additionalProperties": map[string]any{"type": "string", "format": "binary"},
+					},
+				},
+			},
+		},
+	}
+	b := requestBody(node)
+	if b == nil || b.Kind != "json" || b.ContentType != "application/json" || b.MultipartPayloadField != "payload" {
+		t.Fatalf("unexpected body: %+v", b)
+	}
+}

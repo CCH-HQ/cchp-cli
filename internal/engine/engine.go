@@ -20,8 +20,10 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -62,8 +64,12 @@ type Request struct {
 	Flags []Flag
 	// Headers are extra "Name: value" request headers managed by cchp.
 	Headers []string
-	// JSONBody is sent byte for byte as the application/json body.
+	// JSONBody is sent byte for byte as the application/json body, or as the
+	// named MultipartPayloadField part when FormFiles are also provided.
 	JSONBody []byte
+	// MultipartPayloadField names the text field carrying JSONBody when
+	// sending a mixed multipart/form-data request alongside FormFiles.
+	MultipartPayloadField string
 	// BinaryFile is sent as the raw request body.
 	BinaryFile string
 	// FormFiles maps multipart field names to local file paths.
@@ -360,6 +366,9 @@ func (e *Engine) run(ctx context.Context, req Request) (*Result, *PlannedRequest
 	if err != nil {
 		return nil, nil, err
 	}
+	if req.MultipartPayloadField != "" && len(req.FormFiles) > 0 {
+		return e.runMultipart(ctx, origin, req)
+	}
 	specPath, err := e.materialiseSpec()
 	if err != nil {
 		return nil, nil, err
@@ -446,6 +455,339 @@ func (e *Engine) run(ctx context.Context, req Request) (*Result, *PlannedRequest
 		}
 		return nil, nil, &UnknownOutcomeError{Err: fmt.Errorf("deadline reached before the server answered: %w", ctx.Err())}
 	}
+}
+
+type openedFormFile struct {
+	field       string
+	filename    string
+	contentType string
+	file        *os.File
+}
+
+// runMultipart sends a mixed multipart/form-data request containing a JSON text
+// payload field and one or more local binary file parts through the same
+// guarded HTTP transport, same-origin auth and dry-run hook as Restish calls.
+func (e *Engine) runMultipart(ctx context.Context, origin *url.URL, req Request) (*Result, *PlannedRequest, error) {
+	if ctx.Err() != nil {
+		return nil, nil, &NotSentError{Err: fmt.Errorf("deadline reached before the request was sent: %w", ctx.Err())}
+	}
+	targetURL, headerParams, err := buildDirectURL(origin, req)
+	if err != nil {
+		return nil, nil, &NotSentError{Err: err}
+	}
+	opened, err := openMultipartFiles(req.MultipartPayloadField, req.FormFiles)
+	if err != nil {
+		return nil, nil, &NotSentError{Err: err}
+	}
+	closeAll := func() {
+		for _, f := range opened {
+			if f.file != nil {
+				_ = f.file.Close()
+				f.file = nil
+			}
+		}
+	}
+	if req.DryRun {
+		closeAll()
+	}
+
+	reqCtx := ctx
+	var cancel context.CancelFunc
+	if req.HeaderTimeout > 0 {
+		reqCtx, cancel = context.WithTimeout(ctx, req.HeaderTimeout)
+		defer cancel()
+	}
+
+	var (
+		body        io.Reader
+		contentType string
+		pr          *io.PipeReader
+		writerDone  chan struct{}
+	)
+	if req.DryRun {
+		contentType = "multipart/form-data; boundary=dry-run"
+	} else {
+		var pw *io.PipeWriter
+		pr, pw = io.Pipe()
+		mw := multipart.NewWriter(pw)
+		contentType = mw.FormDataContentType()
+		body = pr
+		writerDone = make(chan struct{})
+		go func() {
+			defer close(writerDone)
+			defer closeAll()
+			writeErr := writeMultipartBody(mw, req.MultipartPayloadField, req.JSONBody, opened)
+			if closeErr := mw.Close(); writeErr == nil {
+				writeErr = closeErr
+			}
+			_ = pw.CloseWithError(writeErr)
+		}()
+	}
+
+	httpReq, err := http.NewRequestWithContext(reqCtx, req.Op.Method, targetURL.String(), body)
+	if err != nil {
+		if pr != nil {
+			_ = pr.Close()
+			<-writerDone
+		} else {
+			closeAll()
+		}
+		return nil, nil, &NotSentError{Err: err}
+	}
+	httpReq.Header.Set("Content-Type", contentType)
+	httpReq.Header.Set("Accept", "application/json")
+	if e.UserAgent != "" {
+		httpReq.Header.Set("User-Agent", e.UserAgent)
+	}
+	for k, vals := range headerParams {
+		for _, v := range vals {
+			httpReq.Header.Add(k, v)
+		}
+	}
+	for _, h := range req.Headers {
+		if k, v, ok := strings.Cut(h, ":"); ok {
+			httpReq.Header.Add(strings.TrimSpace(k), strings.TrimSpace(v))
+		}
+	}
+	if !req.Op.Public {
+		ah := &authHandler{token: e.Token, origin: origin, dryRun: req.DryRun}
+		if err := ah.Authenticate(reqCtx, httpReq, restish.AuthContext{}); err != nil {
+			if pr != nil {
+				_ = pr.Close()
+				<-writerDone
+			} else {
+				closeAll()
+			}
+			return nil, nil, err
+		}
+	}
+
+	type outcome struct {
+		res     *Result
+		planned *PlannedRequest
+		err     error
+	}
+	done := make(chan outcome, 1)
+	state := &runState{}
+	go func() {
+		runMu.Lock()
+		defer runMu.Unlock()
+		guard.arm(origin, req.DryRun, state)
+		client := &http.Client{
+			Transport: http.DefaultTransport,
+			CheckRedirect: func(r *http.Request, via []*http.Request) error {
+				if len(via) >= 10 {
+					return errors.New("stopped after 10 redirects")
+				}
+				if !SameOrigin(origin, r.URL) {
+					r.Header.Del("Authorization")
+				}
+				return nil
+			},
+		}
+		resp, doErr := client.Do(httpReq)
+		if pr != nil {
+			_ = pr.Close()
+			<-writerDone
+		}
+
+		guard.mu.Lock()
+		planned, sent := guard.planned, state.sent
+		guard.origin, guard.dryRun, guard.planned, guard.run = nil, false, nil, nil
+		guard.mu.Unlock()
+
+		if req.DryRun {
+			if planned == nil {
+				if doErr == nil {
+					doErr = errNoEngine
+				}
+				done <- outcome{err: doErr}
+				return
+			}
+			planned.Body = append([]byte(nil), req.JSONBody...)
+			done <- outcome{planned: planned}
+			return
+		}
+		if doErr != nil {
+			done <- outcome{err: classify(doErr, sent, "")}
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var reader io.Reader = resp.Body
+		if req.MaxBodyMiB > 0 {
+			reader = io.LimitReader(resp.Body, int64(req.MaxBodyMiB)<<20)
+		}
+		raw, readErr := io.ReadAll(reader)
+		if readErr != nil {
+			done <- outcome{err: classify(readErr, true, "")}
+			return
+		}
+		res := &Result{Status: resp.StatusCode, Header: resp.Header.Clone(), Raw: raw}
+		if len(bytes.TrimSpace(raw)) > 0 {
+			ct := strings.ToLower(resp.Header.Get("Content-Type"))
+			if strings.HasPrefix(ct, "application/json") || strings.Contains(ct, "+json") {
+				if decoded, err := DecodeJSON(raw); err == nil {
+					res.Body = decoded
+				}
+			}
+		}
+		done <- outcome{res: res}
+	}()
+
+	select {
+	case out := <-done:
+		return out.res, out.planned, out.err
+	case <-ctx.Done():
+		if guard.abandon(state) {
+			return nil, nil, &NotSentError{Err: fmt.Errorf("deadline reached before the request was sent: %w", ctx.Err())}
+		}
+		return nil, nil, &UnknownOutcomeError{Err: fmt.Errorf("deadline reached before the server answered: %w", ctx.Err())}
+	}
+}
+
+func buildDirectURL(origin *url.URL, req Request) (*url.URL, http.Header, error) {
+	path := req.Op.Path
+	pathIdx := 0
+	for _, p := range req.Op.Params {
+		if p.In != "path" {
+			continue
+		}
+		if pathIdx >= len(req.PathArgs) {
+			return nil, nil, fmt.Errorf("missing path parameter %q", p.Name)
+		}
+		path = strings.Replace(path, "{"+p.Name+"}", url.PathEscape(req.PathArgs[pathIdx]), 1)
+		pathIdx++
+	}
+	u := *origin
+	basePath := strings.TrimSuffix(origin.EscapedPath(), "/")
+	u.RawPath = basePath + path
+	unescaped, err := url.PathUnescape(u.RawPath)
+	if err != nil {
+		u.Path = strings.TrimSuffix(origin.Path, "/") + path
+		u.RawPath = ""
+	} else {
+		u.Path = unescaped
+	}
+
+	byFlag := make(map[string]catalog.Param, len(req.Op.Params))
+	for _, p := range req.Op.Params {
+		byFlag[p.Flag] = p
+	}
+	q := u.Query()
+	hdr := http.Header{}
+	for _, f := range req.Flags {
+		p, ok := byFlag[f.Name]
+		if !ok {
+			continue
+		}
+		switch p.In {
+		case "query":
+			q.Add(p.Name, f.Value)
+		case "header":
+			hdr.Add(p.Name, f.Value)
+		}
+	}
+	u.RawQuery = q.Encode()
+	return &u, hdr, nil
+}
+
+func openMultipartFiles(payloadField string, files map[string]string) ([]openedFormFile, error) {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	opened := make([]openedFormFile, 0, len(names))
+	closeAll := func() {
+		for _, f := range opened {
+			_ = f.file.Close()
+		}
+	}
+	for _, name := range names {
+		if name == payloadField {
+			closeAll()
+			return nil, fmt.Errorf("file field %q conflicts with payload field", name)
+		}
+		path := files[name]
+		f, err := os.Open(path)
+		if err != nil {
+			closeAll()
+			return nil, err
+		}
+		info, err := f.Stat()
+		if err != nil {
+			_ = f.Close()
+			closeAll()
+			return nil, err
+		}
+		if info.IsDir() {
+			_ = f.Close()
+			closeAll()
+			return nil, fmt.Errorf("%s is a directory", path)
+		}
+		var head [512]byte
+		n, rerr := f.Read(head[:])
+		if rerr != nil && !errors.Is(rerr, io.EOF) {
+			_ = f.Close()
+			closeAll()
+			return nil, rerr
+		}
+		if _, serr := f.Seek(0, io.SeekStart); serr != nil {
+			_ = f.Close()
+			closeAll()
+			return nil, serr
+		}
+		opened = append(opened, openedFormFile{
+			field:       name,
+			filename:    filepath.Base(path),
+			contentType: detectPartContentType(path, head[:n]),
+			file:        f,
+		})
+	}
+	return opened, nil
+}
+
+func detectPartContentType(path string, head []byte) string {
+	if len(head) > 0 {
+		detected := http.DetectContentType(head)
+		if detected != "application/octet-stream" && !strings.HasPrefix(detected, "text/plain") {
+			return detected
+		}
+	}
+	if ext := filepath.Ext(path); ext != "" {
+		if byExt := mime.TypeByExtension(ext); byExt != "" {
+			return byExt
+		}
+	}
+	return "application/octet-stream"
+}
+
+var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, `\"`, "\r", "", "\n", "")
+
+func writeMultipartBody(mw *multipart.Writer, payloadField string, payload []byte, files []openedFormFile) error {
+	ph := make(textproto.MIMEHeader)
+	ph.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"`, quoteEscaper.Replace(payloadField)))
+	ph.Set("Content-Type", "application/json")
+	pw, err := mw.CreatePart(ph)
+	if err != nil {
+		return err
+	}
+	if _, err := pw.Write(payload); err != nil {
+		return err
+	}
+	for _, f := range files {
+		fh := make(textproto.MIMEHeader)
+		fh.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, quoteEscaper.Replace(f.field), quoteEscaper.Replace(f.filename)))
+		fh.Set("Content-Type", f.contentType)
+		fw, err := mw.CreatePart(fh)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(fw, f.file); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func classify(err error, sent bool, stderr string) error {

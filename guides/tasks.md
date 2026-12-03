@@ -72,14 +72,16 @@ file only you can read; without it, cchp shows it on screen once.
 ## Generate images and videos
 
 Sign in with a management token on a server with Create enabled. `create models`
-returns available models in recommendation order, their supported options and
+returns available models in recommendation order, their supported options (including
+`aspectRatiosByResolution` when resolution tiers constrain aspect ratios) and
 the server's typical and upper-percentile durations (`estimateP50Ms` and
 `estimateP90Ms`). `create estimate` estimates cost. Use `create bootstrap` to
-see organization defaults and upload limits.
+see organization defaults and input limits.
 
 ```sh
 cchp create models
 cchp create generate 'A night market in the rain' --reference street.png --params '{"count":2}' --wait --allow-write
+cchp create generate 'Animate this scene' --type video --reference-url https://example.com/scene.png --wait --allow-write
 cchp create history
 cchp create turns SESSION_ID
 cchp create wait TURN_ID
@@ -87,14 +89,21 @@ cchp create task TASK_ID
 cchp create task-file TASK_ID FILE_ID --output image.png
 ```
 
+Local reference images passed with `--reference` are sent directly with the
+prompt in a single `multipart/form-data` request; CCHP does not store
+user-uploaded attachments. For external HTTPS reference images or videos (when
+supported by the model), pass `--reference-url URL` or `--reference-video-url URL`.
+To reuse a previously generated result, pass `--result TASK_ID:FILE_ID`. For
+full control (such as `first_frame` / `last_frame` video roles), use
+`create submit --body-file request.json --form-file file_0=frame.png --allow-write`.
+`cchp schema submitCreateTurn` lists the payload fields.
+
 Without `--wait`, submission returns the turn ID immediately. Polling an
 existing turn never submits another generation. `create retry TURN_ID
 --allow-write` starts a billable attempt with the failed turn's original
-session, model, parameters and inputs when the failure allows retrying.
-For a repeatable submission, `create upload --form-file file=street.png
---allow-write` once, then use `--attachment ID` and a stable `--idempotency-key`.
-For a previous result or first/last video frame use `create submit --body-file
-request.json --allow-write`. `cchp schema submitCreateTurn` lists the input fields.
+session, model, parameters and inputs when the failure allows retrying. Because
+CCHP does not store uploaded reference files, pass `--reference FILE` (in the
+original order) when retrying a turn that had local uploads.
 
 To give a gateway client a temporary credential, issue a single-model key:
 
@@ -105,8 +114,8 @@ cchp create token --model MODEL_ID --secret-out key.json --allow-write --confirm
 `key.json` contains the gateway credential in `values.plaintext`. It expires
 after 15 minutes. In `create generate --key KEY_ID`, pass its **ID** from the
 issuance response. The control plane uses your management sign-in for history,
-polling and downloads. The separate `create agent-prompt` operation reveals
-the persistent Create key.
+polling and downloads. The separate `create agent-prompt` operation issues a
+least-privilege Create management token for an external agent.
 
 ## Recent requests
 

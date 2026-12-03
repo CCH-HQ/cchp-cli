@@ -17,23 +17,34 @@ defaults:
 operations:
   cancelCreateTurn: {risk: destructive, permission: "task:submit"}
   deleteCreateSession: {risk: destructive, permission: "task:submit"}
+  discardStorefrontDraft: {risk: destructive, permission: "config:write"}
   estimateCreateCost: {risk: read, permission: "task:read"}
+  getAccountWhoami: {risk: read, retry: true}
   getCreateAdminModels: {risk: read, retry: true, permission: "config:read"}
-  getCreateAgentPrompt: {risk: write, permission: "task:submit", secret_fields: [apiKey]}
-  getCreateAttachmentContent: {risk: read, retry: true, permission: "task:read"}
+  getCreateAgentPrompt: {risk: write, permission: "task:submit", secret_fields: [token]}
   getCreateBootstrap: {risk: read, retry: true, permission: "task:read"}
   getCreateTurn: {risk: read, retry: true, permission: "task:read"}
   getCreateTurnFileContent: {risk: read, retry: true, permission: "task:read", note: "Original files also require task:download."}
+  getPaymentChannelIcon: {risk: read, retry: true, permission: "payment_channel:read"}
+  getPublicReferral: {risk: read, retry: true}
+  getPublicStorefront: {risk: read, retry: true}
+  getStorefrontDraft: {risk: read, retry: true, permission: "config:write"}
+  getStorefrontPreview: {risk: read, retry: true, permission: "config:write"}
   getUsageLogArchiveMedia: {risk: read, retry: true, permission: "request_archive:read", note: "Also requires usage:inspect."}
+  getWalletPaymentChannelIcon: {risk: read, retry: true, permission: "wallet:read"}
   listCreateCatalogModels: {risk: read, retry: true, permission: "config:read", pagination: {style: cursor, param: cursor, limit_param: limit, next: nextCursor, items: items}}
   listCreateModels: {risk: read, retry: true, permission: "task:read"}
   listCreateSessionTurns: {risk: read, retry: true, permission: "task:read", pagination: {style: cursor, param: before, limit_param: limit, next: prevCursor, items: items}}
   listCreateSessions: {risk: read, retry: true, permission: "task:read", pagination: {style: cursor, param: cursor, limit_param: limit, next: nextCursor, items: items}}
+  listStorefrontPublications: {risk: read, retry: true, permission: "config:write"}
+  publishStorefrontDraft: {risk: write, permission: "config:write"}
   renameCreateSession: {risk: write, permission: "task:submit"}
+  restoreStorefrontPublication: {risk: write, permission: "config:write"}
   rotateLLMToken: {risk: destructive, permission: "llm_token:update", secret_fields: [plaintext]}
+  saveStorefrontDraft: {risk: write, permission: "config:write"}
   submitCreateTurn: {risk: write, permission: "task:submit"}
   updateCreateAdminModels: {risk: write, permission: "config:write"}
-  uploadCreateAttachment: {risk: write, permission: "task:submit"}
+  uploadSiteAsset: {risk: write, permission: "config:write"}
   abortConfigExperiment: {risk: destructive, permission: "config:publish"}
   acceptInvitation: {risk: write}
   activateLLMKeyAccountSetupTOTP: {risk: write}
@@ -112,7 +123,6 @@ operations:
   createArchiveDestination: {risk: write, permission: "config:write"}
   createBillingAdjustment: {risk: destructive, permission: "operations:write"}
   createCLIClient: {risk: write, permission: "identity:write"}
-  createCapChallenge: {risk: write}
   createClientDefinition: {risk: write, permission: "operations:write"}
   createClientRecording: {risk: write, permission: "client_recording:write", secret_fields: [apiKey]}
   createConfigExperiment: {risk: write, permission: "config:write"}
@@ -432,7 +442,7 @@ operations:
   getWalletOverview: {risk: read, retry: true, permission: "wallet:read"}
   getWalletStorefront: {risk: read, retry: true, permission: "wallet:read"}
   getWebVitals: {risk: read, retry: true, permission: "profiling:read"}
-  getWhoami: {risk: read, retry: true}
+  getWhoami: {risk: read, retry: true, permission: "identity:read"}
   identifyClientDefinition: {risk: read, permission: "operations:read"}
   importPricingCatalog: {risk: destructive, permission: "model:write"}
   inferClientRecording: {risk: write, permission: "client_recording:write"}
@@ -654,7 +664,6 @@ operations:
   reactivateOrg: {risk: write, permission: "organization:write"}
   reapproveOrgPluginInstall: {risk: write, permission: "plugin_install:approve", note: "Needs a browser session with a recent sign-in and human verification (plugin.approve)."}
   reapprovePlatformPluginInstall: {risk: write, permission: "plugin_platform:delegate", note: "Needs a browser session with a recent sign-in and human verification (plugin.approve)."}
-  redeemCapChallenge: {risk: write}
   redeemCodes: {risk: destructive, permission: "wallet:use"}
   redeemForMember: {risk: destructive, permission: "member_billing:redeem"}
   redeemOrgInvite: {risk: write}

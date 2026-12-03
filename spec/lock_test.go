@@ -89,8 +89,8 @@ func TestEmbeddedCatalogComesFromTheLockedSpec(t *testing.T) {
 
 func TestEveryOperationHasAnExplainedOutcome(t *testing.T) {
 	c := assets.Catalog()
-	if len(c.Operations) != 863 {
-		t.Fatalf("catalog has %d operations; the pinned spec has 863", len(c.Operations))
+	if len(c.Operations) != 872 {
+		t.Fatalf("catalog has %d operations; the pinned spec has 872", len(c.Operations))
 	}
 	for _, op := range c.Operations {
 		switch op.Status {

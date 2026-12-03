@@ -1448,6 +1448,9 @@ components:
           type: string
         publishableKey:
           type: string
+        purchaseUrl:
+          description: 兑换码购买页面地址，link 网关必填
+          type: string
         returnUrl:
           description: 跳转地址(用户付款后浏览器回到的页面);留空时使用 <站点对外地址>/app/wallet;更新时空串清除、省略保持现值
           type: string
@@ -1595,6 +1598,8 @@ components:
           format: double
           type: number
         gateway:
+          type: string
+        iconUrl:
           type: string
         id:
           type: string
@@ -3273,6 +3278,9 @@ components:
           items:
             type: string
           type: array
+        visitors:
+          description: 未登录的访客(门面顶部的公告条)
+          type: boolean
       type: object
     AuditActionGroupView:
       additionalProperties: false
@@ -3895,7 +3903,7 @@ components:
           type: integer
         limits:
           $ref: "#/components/schemas/QuotaLimitsInput"
-          description: 创建时一并落地的限额策略(provider_key scope);省略或全 0 = 不创建限额策略
+          description: 创建时一并落地的限额策略(provider_key scope);省略或全 0 = 不创建限额策略;设置限额需要 provider_key:write(本接口的权限),限额须落在组织权益内，否则该项 failed(reason=forbidden)
         model_redirects:
           description: 该密钥的密钥级模型重定向,写成密钥 scope 的 model_redirect 覆写规则(省略 = 无)
           items:
@@ -3966,12 +3974,13 @@ components:
           description: 对应输入项的 key 名称
           type: string
         reason:
-          description: 失败原因码;invalid 包含字段非法(含白名单 / 重定向规则非法)、重复绑定以及 Endpoint 不属于当前组织/Provider;model_whitelist_empty 表示未提供模型白名单
+          description: 失败原因码;invalid 包含字段非法(含白名单 / 重定向规则非法)、重复绑定以及 Endpoint 不属于当前组织/Provider;model_whitelist_empty 表示未提供模型白名单;forbidden 表示调用方不能为这把密钥设置所带的限额(限额超出组织权益，或调用方缺少 provider_key:write)
           enum:
             - duplicate
             - invalid
             - model_whitelist_empty
             - encrypt_unavailable
+            - forbidden
             - internal
           type: string
         status:
@@ -4988,53 +4997,6 @@ components:
       required:
         - channelIds
       type: object
-    CapChallengeOutputBody:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - //api/schemas/CapChallengeOutputBody.json
-          format: uri
-          readOnly: true
-          type: string
-        c:
-          format: int64
-          type: integer
-        d:
-          format: int64
-          type: integer
-        expiresAt:
-          format: date-time
-          type: string
-        s:
-          format: int64
-          type: integer
-        token:
-          type: string
-      required:
-        - token
-        - c
-        - s
-        - d
-        - expiresAt
-      type: object
-    CapRedeemOutputBody:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - //api/schemas/CapRedeemOutputBody.json
-          format: uri
-          readOnly: true
-          type: string
-        token:
-          description: 一次性 redeem token "id:vertoken"
-          type: string
-      required:
-        - token
-      type: object
     CapabilityGrantSpec:
       additionalProperties: false
       properties:
@@ -5446,6 +5408,41 @@ components:
         - icon
         - tokens
       type: object
+    CatalogFacetCount:
+      additionalProperties: false
+      properties:
+        count:
+          format: int64
+          type: integer
+        value:
+          type: string
+      required:
+        - value
+        - count
+      type: object
+    CatalogFacetsView:
+      additionalProperties: false
+      properties:
+        capabilities:
+          description: 各能力的模型数(vision、function_calling、reasoning、prompt_caching)
+          items:
+            $ref: "#/components/schemas/CatalogFacetCount"
+          type: array
+        formats:
+          description: 各接入协议的模型数(chat_completions、anthropic_messages、responses、gemini_generate_content)
+          items:
+            $ref: "#/components/schemas/CatalogFacetCount"
+          type: array
+        vendors:
+          description: 各厂商的模型数(按数量降序，再按名称)
+          items:
+            $ref: "#/components/schemas/CatalogFacetCount"
+          type: array
+      required:
+        - vendors
+        - capabilities
+        - formats
+      type: object
     CatalogField:
       additionalProperties: false
       properties:
@@ -5593,6 +5590,9 @@ components:
           items:
             $ref: "#/components/schemas/CatalogProviderGroupView"
           type: array
+        memberPrice:
+          $ref: "#/components/schemas/MemberPriceView"
+          description: 成员调这个模型的生效倍率范围:带 keyId 时按这把密钥的路由设置，否则按运营者的默认密钥设置;公开目录按新成员的默认密钥设置;调不到时省略
         model:
           $ref: "#/components/schemas/CatalogModelView"
       required:
@@ -5655,6 +5655,9 @@ components:
         maxOutputTokens:
           format: int64
           type: integer
+        memberPrice:
+          $ref: "#/components/schemas/MemberPriceView"
+          description: 成员按运营者的默认密钥设置调这个模型的生效倍率范围(价格 = 标价 × 倍率);只在带列表参数时对登录成员给出，默认密钥调不到这个模型时省略
         meta:
           $ref: "#/components/schemas/CatalogModelMetaView"
         modelName:
@@ -5903,6 +5906,9 @@ components:
           items:
             type: string
           type: array
+        facets:
+          $ref: "#/components/schemas/CatalogFacetsView"
+          description: 厂商、能力与接入协议的计数(只在带列表参数的第一页;每个维度按除它自己以外的全部条件计数)
         groups:
           items:
             $ref: "#/components/schemas/CatalogProviderGroupView"
@@ -5911,6 +5917,12 @@ components:
           items:
             $ref: "#/components/schemas/CatalogModelListItemView"
           type: array
+        nextCursor:
+          description: 下一页游标(空表示末页)
+          type: string
+        prevCursor:
+          description: 上一页游标(空表示第一页)
+          type: string
         recommendedModelIds:
           description: 按当前组织近期 token 消耗量降序排列的推荐目录模型 ID(仅含消耗量大于 0 且对当前观看者可见的模型;隐私安全,不暴露具体 token 数值)
           items:
@@ -5923,6 +5935,13 @@ components:
             - 7d
             - none
           type: string
+        total:
+          description: 符合条件的模型数(只在带列表参数的第一页)
+          format: int64
+          type: integer
+        truncated:
+          description: 带列表参数但没传 limit、命中超过 10000 个时为 true:只返回了前 10000 个
+          type: boolean
       required:
         - models
         - groups
@@ -6479,16 +6498,16 @@ components:
           description: 可选 nonce
           type: string
         provider:
-          description: 云 provider(空视为通配)
+          description: 验证提供方(cap/turnstile/hcaptcha/recaptcha_v2/recaptcha_v3;空视为通配)
           type: string
         taskId:
           description: 任务 ID
           type: string
         token:
-          description: Cap redeem token 或云厂商 CAPTCHA token
+          description: 独立 Cap 服务(capd)或云厂商 CAPTCHA token
           type: string
         type:
-          description: 证据类型(pow/captcha;空视为通配)
+          description: 证据类型(captcha;空视为通配)
           type: string
       required:
         - token
@@ -6587,7 +6606,6 @@ components:
             - hcaptcha
             - recaptcha_v2
             - recaptcha_v3
-            - arkose
           type: string
         reason:
           type: string
@@ -6603,18 +6621,20 @@ components:
     ChallengeTaskView:
       additionalProperties: false
       properties:
-        algorithm:
-          description: PoW 算法标识(cap-v1)
-          type: string
         challengeId:
           description: 所属挑战 ID
           type: string
+        endpoints:
+          additionalProperties:
+            type: string
+          description: provider→独立服务基础地址(如 standalone cap 的 capd base URL,无尾斜杠)
+          type: object
         expiresAt:
           description: 挑战过期时间
           format: date-time
           type: string
         providers:
-          description: 候选云 provider 列表
+          description: 候选验证提供方列表
           items:
             type: string
           type: array
@@ -6625,20 +6645,19 @@ components:
         siteKeys:
           additionalProperties:
             type: string
-          description: provider→site key
+          description: provider→公开 site key
           type: object
         strategy:
           description: captcha 任务的 provider 完成策略
           enum:
             - any_of
-            - captcha_or_pow
             - all_of_required
           type: string
         taskId:
           description: 任务 ID
           type: string
         type:
-          description: 任务类型(pow/captcha)
+          description: 任务类型(captcha)
           type: string
       required:
         - type
@@ -6683,6 +6702,32 @@ components:
           type: string
       required:
         - new_password
+      type: object
+    CheckSecurityChallengeProviderBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CheckSecurityChallengeProviderBody.json
+          format: uri
+          readOnly: true
+          type: string
+        bindingId:
+          description: 已有域名绑定 ID(使用该绑定保存的加密凭据进行探测,不回显密钥)
+          type: string
+        endpoint:
+          description: 独立 Cap 服务(capd)基础地址(仅 cap 时必填)
+          maxLength: 512
+          type: string
+        secret:
+          description: 只写密钥(仅本次探测使用,不落盘、不回显)
+          maxLength: 2048
+          type: string
+        siteKey:
+          description: 公开 site key
+          maxLength: 256
+          type: string
       type: object
     ClaimReferralInputBody:
       additionalProperties: false
@@ -8738,20 +8783,36 @@ components:
           format: uri
           readOnly: true
           type: string
-        apiKey:
-          description: 创作密钥明文
-          type: string
-        keyId:
-          description: 创作密钥 ID
-          type: string
+        expiresAt:
+          description: 过期时间(UTC RFC3339),null 表示永不过期
+          type:
+            - string
+            - "null"
         models:
           description: 创作页对本人可用的生成模型
           items:
             $ref: "#/components/schemas/CreateAgentPromptModel"
           type: array
+        permissions:
+          description: 本次签发的管理 API token 授予的权限
+          items:
+            type: string
+          type: array
+        prefix:
+          description: 管理 API token 前缀
+          type: string
+        token:
+          description: 管理 API token 明文(仅创建时返回一次)
+          type: string
+        tokenId:
+          description: 管理 API token ID
+          type: string
       required:
-        - apiKey
-        - keyId
+        - token
+        - tokenId
+        - prefix
+        - permissions
+        - expiresAt
         - models
       type: object
     CreateAgentPromptModel:
@@ -8782,59 +8843,6 @@ components:
         - name
         - type
         - family
-      type: object
-    CreateAttachment:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - //api/schemas/CreateAttachment.json
-          format: uri
-          readOnly: true
-          type: string
-        contentUrl:
-          type: string
-        durationMs:
-          format: int64
-          type:
-            - integer
-            - "null"
-        expiresAt:
-          format: date-time
-          type: string
-        height:
-          format: int64
-          type:
-            - integer
-            - "null"
-        id:
-          type: string
-        kind:
-          enum:
-            - image
-            - video
-          type: string
-        mime:
-          type: string
-        sizeBytes:
-          format: int64
-          type: integer
-        width:
-          format: int64
-          type:
-            - integer
-            - "null"
-      required:
-        - id
-        - kind
-        - mime
-        - sizeBytes
-        - width
-        - height
-        - durationMs
-        - contentUrl
-        - expiresAt
       type: object
     CreateBootstrap:
       additionalProperties: false
@@ -8899,22 +8907,6 @@ components:
       required:
         - client_id
         - name
-      type: object
-    CreateCapChallengeInputBody:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - //api/schemas/CreateCapChallengeInputBody.json
-          format: uri
-          readOnly: true
-          type: string
-        challengeId:
-          description: 由 createSecurityChallenge 返回的 challengeId
-          type: string
-      required:
-        - challengeId
       type: object
     CreateCatalogModel:
       additionalProperties: false
@@ -9163,6 +9155,9 @@ components:
           maxLength: 2048
           minLength: 1
           type: string
+        humanVerification:
+          $ref: "#/components/schemas/DomainBindingHumanVerificationInput"
+          description: 该域名的人机验证配置(缺省或 provider=none 为禁用)
         inherit:
           default: true
           description: 是否继承上层品牌身份
@@ -9420,10 +9415,18 @@ components:
               - reference
             type: string
           type: array
+        urlMediaKinds:
+          items:
+            enum:
+              - image
+              - video
+            type: string
+          type: array
       required:
         - maxImages
         - maxVideos
         - roles
+        - urlMediaKinds
       type: object
     CreateInvitationInputBody:
       additionalProperties: false
@@ -10054,6 +10057,12 @@ components:
           items:
             type: string
           type: array
+        aspectRatiosByResolution:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          type: object
         audio:
           type: boolean
         counts:
@@ -10513,7 +10522,7 @@ components:
           type: integer
         limits:
           $ref: "#/components/schemas/QuotaLimitsInput"
-          description: 创建时一并落地的限额策略(provider_key scope);省略或全 0 = 不创建限额策略
+          description: 创建时一并落地的限额策略(provider_key scope);省略或全 0 = 不创建限额策略;设置限额需要 provider_key:write(本接口的权限),限额须落在组织权益内(否则 403),失败时密钥不创建
         model_redirects:
           description: 密钥级模型重定向,在同一事务里写成密钥 scope 的 model_redirect 覆写规则(省略 = 无)
           items:
@@ -11410,18 +11419,20 @@ components:
     CreateTurnInput:
       additionalProperties: false
       properties:
-        attachmentId:
-          type:
-            - string
-            - "null"
         fileId:
           type:
             - string
             - "null"
         kind:
           enum:
-            - attachment
+            - upload
             - result
+            - url
+          type: string
+        mediaKind:
+          enum:
+            - image
+            - video
           type: string
         mime:
           type: string
@@ -11441,21 +11452,23 @@ components:
           type:
             - string
             - "null"
+        url:
+          type:
+            - string
+            - "null"
       required:
         - kind
+        - mediaKind
         - role
         - mime
         - previewUrl
-        - attachmentId
         - taskId
         - fileId
+        - url
       type: object
     CreateTurnInputRef:
       additionalProperties: false
       properties:
-        attachmentId:
-          maxLength: 64
-          type: string
         fileField:
           maxLength: 64
           type: string
@@ -11464,9 +11477,14 @@ components:
           type: string
         kind:
           enum:
-            - attachment
             - result
             - upload
+            - url
+          type: string
+        mediaKind:
+          enum:
+            - image
+            - video
           type: string
         role:
           enum:
@@ -11478,6 +11496,9 @@ components:
             - "null"
         taskId:
           maxLength: 64
+          type: string
+        url:
+          maxLength: 2048
           type: string
       required:
         - kind
@@ -11987,6 +12008,24 @@ components:
           type: array
       required:
         - jobs
+      type: object
+    Currency:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        minorUnit:
+          format: int64
+          type: integer
+        symbol:
+          type: string
+        unitLabel:
+          type: string
+      required:
+        - code
+        - symbol
+        - minorUnit
+        - unitLabel
       type: object
     CustomRule:
       additionalProperties: false
@@ -12859,6 +12898,72 @@ components:
       required:
         - schema
       type: object
+    DomainBindingHumanVerificationInput:
+      additionalProperties: false
+      properties:
+        endpoint:
+          description: 独立 Cap 服务(capd)基础地址(仅 provider=cap 时必填)
+          maxLength: 512
+          type:
+            - string
+            - "null"
+        provider:
+          description: 人机验证提供方(none = 禁用并清空凭据)
+          enum:
+            - none
+            - cap
+            - turnstile
+            - hcaptcha
+            - recaptcha_v2
+            - recaptcha_v3
+          type: string
+        secret:
+          description: 只写密钥(新增或切换 provider 时必填;PATCH 同 provider 省略时保留原密钥)
+          maxLength: 2048
+          type:
+            - string
+            - "null"
+        siteKey:
+          description: 公开 site key(provider != none 时必填)
+          maxLength: 256
+          type:
+            - string
+            - "null"
+      required:
+        - provider
+      type: object
+    DomainBindingHumanVerificationView:
+      additionalProperties: false
+      properties:
+        endpoint:
+          description: 独立 Cap 服务(capd)基础地址(仅 provider=cap 时非空)
+          maxLength: 512
+          type:
+            - string
+            - "null"
+        provider:
+          description: 人机验证提供方(none = 禁用)
+          enum:
+            - none
+            - cap
+            - turnstile
+            - hcaptcha
+            - recaptcha_v2
+            - recaptcha_v3
+          type: string
+        secretConfigured:
+          description: 是否已配置密钥(密钥只写,永不回显)
+          type: boolean
+        siteKey:
+          description: 人机验证公开 site key
+          maxLength: 256
+          type:
+            - string
+            - "null"
+      required:
+        - provider
+        - secretConfigured
+      type: object
     DomainBindingPageBody:
       additionalProperties: false
       properties:
@@ -12949,6 +13054,9 @@ components:
           description: 归一化主机名 / IP
           maxLength: 253
           type: string
+        humanVerification:
+          $ref: "#/components/schemas/DomainBindingHumanVerificationView"
+          description: 该域名的人机验证配置(默认 none = 禁用)
         id:
           description: 绑定 ID
           type: string
@@ -13012,6 +13120,7 @@ components:
         - isIp
         - inherit
         - status
+        - humanVerification
         - createdAt
         - updatedAt
       type: object
@@ -16148,7 +16257,7 @@ components:
           readOnly: true
           type: string
         blockedReason:
-          description: manageable=false 的原因:self = 调用方本人;platform_admin = 平台管理员;higher_role = 组织角色高于调用方;shared_account = 账号同时属于其他组织(只有平台管理员能修改)
+          description: manageable=false 的原因:self = 调用方本人;platform_admin = 平台管理员;higher_role = 组织角色高于调用方,或调用方不是组织管理员而成员是团队管理员;shared_account = 账号同时属于其他组织(只有平台管理员能修改)
           enum:
             - self
             - platform_admin
@@ -21716,8 +21825,11 @@ components:
           type:
             - string
             - "null"
+        resettable:
+          description: 同时按 scopeType 与 scopeId 过滤时给出:调用方能否清零这个 scope 的当前用量(updateQuotaPolicy 的 resetAfter 与 resetMemberQuotaUsage)。user 与 user_key 按清零规则:平台管理员可以清零任何 active 成员;组织管理员与成员所在团队的团队管理员只能清零可代其操作的 active 成员，不能清零本人;其余 scope 与 writable 相同
+          type: boolean
         writable:
-          description: 同时按 scopeType 与 scopeId 过滤时给出:调用方按层级规则能否设置这个 scope 的限额(organization 只有平台管理员;organization_member 是组织管理员;team 是组织管理员及具有 manage_descendant 授权的上级团队的团队管理员,不含本团队;user 是用户所在团队及上级团队的团队管理员与组织管理员);写入另需 quota_policy:write
+          description: 同时按 scopeType 与 scopeId 过滤时给出:调用方按层级规则能否设置这个 scope 的限额(organization 只有平台管理员;organization_member 是组织管理员;team 是组织管理员及具有 manage_descendant 授权的上级团队的团队管理员,不含本团队;user 是平台管理员(任意状态的组织成员)、组织管理员(任意状态的组织成员，含本人;不能设置平台管理员与组织角色高于自己的成员),以及用户所在团队的团队管理员(只能设置 active 成员，不能设置本人、平台管理员、组织角色高于自己的成员与团队管理员;用户在下级团队时要求 manage_descendant);user_key 与密钥所有者的 user 相同;provider 与 provider_group 要求持有 provider:write,provider_key 要求 provider_key:write,平台管理员同样按 token 授予范围判定);写入另需 quota_policy:write
           type: boolean
       required:
         - items
@@ -21850,7 +21962,7 @@ components:
             $ref: "#/components/schemas/TeamMemberView"
           type: array
         nextCursor:
-          description: 下一页 cursor;当前实现无分页,恒为 null
+          description: 下一页游标;末页为 null
           type:
             - string
             - "null"
@@ -22223,7 +22335,7 @@ components:
           type: string
         limits:
           $ref: "#/components/schemas/QuotaLimitsInput"
-          description: 创建时一并保存的限额(user_key scope);省略或全 0 = 不创建限额策略;非空时需要 quota_policy:write
+          description: 创建时一并保存的限额(user_key scope);省略或全 0 = 不创建限额策略。非空时需要 quota_policy:write;为本人新建密钥时作为首次设置允许，代成员新建时调用方还须能设置该成员的 user 限额(与 createQuotaPolicy 同一设置者规则),否则 403;失败时密钥不创建
         name:
           description: LLM token 名称(如 my-app-prod);去掉首尾空白后 1–128 个字符,不含换行等控制字符
           type: string
@@ -23713,7 +23825,7 @@ components:
           $ref: "#/components/schemas/WalletBillingView"
           description: 组织的计费方式与组织授信额度
         blockedReason:
-          description: 不能执行时的原因:self = 组织管理员不能对本人执行;platform_admin = 目标是平台管理员;higher_role = 目标的组织角色高于调用方
+          description: 不能执行时的原因:self = 组织管理员不能对本人执行;platform_admin = 目标是平台管理员;higher_role = 目标的组织角色高于调用方,或调用方不是组织管理员而目标是团队管理员
           enum:
             - self
             - platform_admin
@@ -23774,7 +23886,7 @@ components:
           readOnly: true
           type: string
         blockedReason:
-          description: manageable=false 的原因:self = 调用方本人(在密钥管理操作);platform_admin = 平台管理员;higher_role = 组织角色高于调用方
+          description: manageable=false 的原因:self = 调用方本人(在密钥管理操作);platform_admin = 平台管理员;higher_role = 组织角色高于调用方,或调用方不是组织管理员而成员是团队管理员
           enum:
             - self
             - platform_admin
@@ -24151,6 +24263,21 @@ components:
         - lastRenewedAt
         - renewable
         - proratedRefundUnits
+      type: object
+    MemberPriceView:
+      additionalProperties: false
+      properties:
+        maxMultiplierPpm:
+          description: 最高生效倍率(PPM;计入分组里供应商密钥的计费倍率)
+          format: int64
+          type: integer
+        minMultiplierPpm:
+          description: 最低生效倍率(PPM;计入分组里供应商密钥的计费倍率);价格 = 标价 × 倍率
+          format: int64
+          type: integer
+      required:
+        - minMultiplierPpm
+        - maxMultiplierPpm
       type: object
     MemberQuotaAdjustBody:
       additionalProperties: false
@@ -29138,6 +29265,7 @@ components:
           description: 兑换后是否需要管理员批准才加入;创建后不可修改
           type: boolean
         status:
+          description: active、disabled、expired、exhausted:过了到期时间是 expired,次数用完是 exhausted(拒绝申请退回次数后回到 active)
           type: string
         team_id:
           description: 团队码的目标团队;缺省 = 组织码(兑换时加入组织当时的默认团队)
@@ -32023,6 +32151,9 @@ components:
         organizationSlug:
           description: 目标组织 slug
           type: string
+        organizationSuspended:
+          description: 目标组织已停用：暂时不能接受邀请，组织恢复后可以接受
+          type: boolean
         role:
           description: 邀请中指定的组织角色
           type: string
@@ -32030,6 +32161,7 @@ components:
         - organizationId
         - organizationName
         - role
+        - organizationSuspended
       type: object
     PreviewMemberQuotaInputBody:
       additionalProperties: false
@@ -37129,6 +37261,18 @@ components:
       required:
         - operationId
       type: object
+    PublicContentRoot:
+      additionalProperties: false
+      properties:
+        children:
+          items: {}
+          type: array
+        type:
+          type: string
+      required:
+        - type
+        - children
+      type: object
     PublicDefinition:
       additionalProperties: false
       properties:
@@ -37223,6 +37367,246 @@ components:
           type: string
       required:
         - challenge
+      type: object
+    PublicReferralOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/PublicReferralOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        reward:
+          $ref: "#/components/schemas/PublicReferralReward"
+          description: 被邀请人的奖励;无效或没有奖励时为 null
+        valid:
+          description: 推广码可以使用:存在、推广开着、推广链接开着;不区分无效的原因
+          type: boolean
+      required:
+        - valid
+        - reward
+      type: object
+    PublicReferralReward:
+      additionalProperties: false
+      properties:
+        amount:
+          description: one_time 时是额度(credit units);percent 时是百分比
+          format: int64
+          maximum: 9007199254740991
+          type: integer
+        form:
+          description: one_time=注册后一次性到账的额度;percent=被邀请人充值时按百分比返
+          enum:
+            - one_time
+            - percent
+          type: string
+      required:
+        - form
+        - amount
+      type: object
+    PublicSiteAnnouncement:
+      additionalProperties: false
+      properties:
+        body:
+          $ref: "#/components/schemas/PublicContentRoot"
+        endAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        locale:
+          type: string
+        title:
+          type: string
+        tone:
+          type: string
+      required:
+        - id
+        - tone
+        - title
+        - locale
+      type: object
+    PublicSiteBrand:
+      additionalProperties: false
+      properties:
+        accentForeground:
+          type: string
+        accentForegroundDark:
+          type: string
+        color:
+          type: string
+        colorDark:
+          type: string
+        iconUrl:
+          type: string
+        logoDarkUrl:
+          type: string
+        logoUrl:
+          type: string
+      required:
+        - color
+        - colorDark
+        - accentForeground
+        - accentForegroundDark
+      type: object
+    PublicSiteConfig:
+      additionalProperties: false
+      properties:
+        allowRegistration:
+          type: boolean
+        announcement:
+          $ref: "#/components/schemas/PublicSiteAnnouncement"
+        brand:
+          $ref: "#/components/schemas/PublicSiteBrand"
+        challengeUpfront:
+          items:
+            type: string
+          type: array
+        contacts:
+          items:
+            $ref: "#/components/schemas/PublicSiteContact"
+          type: array
+        customAvatarEnabled:
+          type: boolean
+        defaultLocale:
+          type: string
+        description:
+          type: string
+        descriptionLocale:
+          type: string
+        docsUrl:
+          type: string
+        emailCodePasswordReset:
+          type: boolean
+        emailCodeSignIn:
+          type: boolean
+        emailCodeSignUp:
+          type: boolean
+        footerHast:
+          $ref: "#/components/schemas/PublicContentRoot"
+        footerHtml:
+          type: string
+        footerLocale:
+          type: string
+        homepage:
+          $ref: "#/components/schemas/PublicSiteRichBlock"
+        iconUrl:
+          type: string
+        insecureDeployment:
+          type: boolean
+        llmKeyPrefix:
+          type: string
+        locale:
+          type: string
+        mailConfigured:
+          type: boolean
+        maintenanceMode:
+          type: boolean
+        modelsPageEnabled:
+          type: boolean
+        privacy:
+          $ref: "#/components/schemas/PublicSiteRichBlock"
+        publicEndpoint:
+          type: string
+        publicLocales:
+          items:
+            type: string
+          type: array
+        searchIndexing:
+          type: boolean
+        sourceUrl:
+          type: string
+        statusPageEnabled:
+          type: boolean
+        systemName:
+          type: string
+        tabs:
+          items:
+            $ref: "#/components/schemas/PublicSiteTab"
+          type: array
+        terms:
+          $ref: "#/components/schemas/PublicSiteRichBlock"
+      required:
+        - systemName
+        - defaultLocale
+        - allowRegistration
+        - mailConfigured
+        - emailCodeSignUp
+        - emailCodeSignIn
+        - emailCodePasswordReset
+        - modelsPageEnabled
+        - statusPageEnabled
+        - customAvatarEnabled
+        - homepage
+        - terms
+        - privacy
+        - tabs
+        - llmKeyPrefix
+        - challengeUpfront
+        - maintenanceMode
+        - locale
+        - brand
+        - contacts
+        - sourceUrl
+        - publicLocales
+        - searchIndexing
+      type: object
+    PublicSiteContact:
+      additionalProperties: false
+      properties:
+        href:
+          type: string
+        kind:
+          type: string
+        label:
+          type: string
+        labelLocale:
+          type: string
+        qrUrl:
+          type: string
+        value:
+          type: string
+      required:
+        - kind
+        - value
+      type: object
+    PublicSiteRichBlock:
+      additionalProperties: false
+      properties:
+        content:
+          type: string
+        hast:
+          $ref: "#/components/schemas/PublicContentRoot"
+        locale:
+          type: string
+        mode:
+          type: string
+      required:
+        - mode
+        - content
+      type: object
+    PublicSiteTab:
+      additionalProperties: false
+      properties:
+        href:
+          type: string
+        icon:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        labels:
+          additionalProperties:
+            type: string
+          type: object
+      required:
+        - id
+        - labels
+        - href
+        - kind
       type: object
     PublicStatusBody:
       additionalProperties: false
@@ -37428,6 +37812,247 @@ components:
         - isTaskModel
         - summary
         - buckets
+      type: object
+    PublicStorefrontAvailabilityView:
+      additionalProperties: false
+      properties:
+        bucketSeconds:
+          description: 时间桶宽度(秒)
+          format: int64
+          type: integer
+        buckets:
+          description: 按时间先后排列的全部时间桶
+          items:
+            $ref: "#/components/schemas/PublicStorefrontBucketView"
+          type: array
+        requests:
+          description: 近 24 小时计入可用性的请求数
+          format: int64
+          type: integer
+        successRate:
+          description: 近 24 小时的成功率(百分比 0-100);没有请求时为 null
+          format: double
+          type:
+            - number
+            - "null"
+      required:
+        - successRate
+        - requests
+        - bucketSeconds
+        - buckets
+      type: object
+    PublicStorefrontBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/PublicStorefrontBody.json
+          format: uri
+          readOnly: true
+          type: string
+        availability:
+          $ref: "#/components/schemas/PublicStorefrontAvailabilityView"
+          description: 近 24 小时的可用率与时间条;状态页关闭时为 null
+        billingMode:
+          description: 门面所属组织的计费方式;后付费时没有价格、付款方式、起充与套餐
+          enum:
+            - prepaid
+            - postpaid
+          type: string
+        currency:
+          $ref: "#/components/schemas/Currency"
+          description: 运营设置的显示货币;金额只改变写法,不换算汇率
+        generatedAt:
+          format: date-time
+          type: string
+        models:
+          description: 推荐模型(最多 5 个);公开模型页关闭时为 null
+          items:
+            $ref: "#/components/schemas/PublicStorefrontModelView"
+          type: array
+        packages:
+          description: 受众为全体的在售套餐,按价格升序最多 3 个;后付费时为空
+          items:
+            $ref: "#/components/schemas/PublicStorefrontPackage"
+          type: array
+        packagesTotal:
+          description: 受众为全体的在售套餐总数
+          format: int64
+          type: integer
+        paymentMethods:
+          description: 付款方式的类型(最多 12 个);后付费或没有支付渠道时为空
+          items:
+            $ref: "#/components/schemas/PublicStorefrontPaymentMethod"
+          type: array
+        recharge:
+          $ref: "#/components/schemas/PublicStorefrontRecharge"
+          description: 起充;后付费或没有支付渠道时为 null
+        registrationOpen:
+          description: 是否开放注册(与公开站点配置的 allowRegistration 相同)
+          type: boolean
+        signupGift:
+          $ref: "#/components/schemas/PublicStorefrontSignupGift"
+          description: 公开注册的新成员一定能得到的注册赠送;注册关闭、赠送关闭、只限邀请码、设了每日上限、后付费，或门面组织不是公开注册加入的默认组织时为 null
+      required:
+        - generatedAt
+        - registrationOpen
+        - billingMode
+        - currency
+        - models
+        - availability
+        - paymentMethods
+        - recharge
+        - packages
+        - packagesTotal
+        - signupGift
+      type: object
+    PublicStorefrontBucketView:
+      additionalProperties: false
+      properties:
+        requests:
+          description: 计入可用性的请求数
+          format: int64
+          type: integer
+        start:
+          description: 时间桶起点
+          format: date-time
+          type: string
+        successRate:
+          description: 成功率(百分比 0-100);没有请求时为 null
+          format: double
+          type:
+            - number
+            - "null"
+      required:
+        - start
+        - requests
+        - successRate
+      type: object
+    PublicStorefrontModelView:
+      additionalProperties: false
+      properties:
+        charges:
+          additionalProperties:
+            $ref: "#/components/schemas/CatalogChargeBaseView"
+          description: 计费维度 → 官方基础价;无价格数据时为空对象
+          type: object
+        displayName:
+          type: string
+        featured:
+          description: 运营者挑的推荐模型;自动推荐时为 false
+          type: boolean
+        hasPricing:
+          type: boolean
+        id:
+          type: string
+        memberPrice:
+          $ref: "#/components/schemas/MemberPriceView"
+          description: 新成员按默认密钥设置调这个模型的生效倍率范围(价格 = 官方价 × 倍率);算不出时与后付费时省略
+        modelName:
+          type: string
+        vendor:
+          description: 模型厂商展示名
+          type: string
+      required:
+        - id
+        - modelName
+        - displayName
+        - vendor
+        - charges
+        - hasPricing
+        - featured
+      type: object
+    PublicStorefrontPackage:
+      additionalProperties: false
+      properties:
+        durationDays:
+          format: int64
+          type: integer
+        grantUnits:
+          description: usage 包面额
+          format: int64
+          maximum: 9007199254740991
+          type: integer
+        id:
+          type: string
+        kind:
+          enum:
+            - usage
+            - time
+          type: string
+        name:
+          type: string
+        period:
+          enum:
+            - day
+            - week
+            - month
+          type: string
+        periodQuotaUnits:
+          format: int64
+          maximum: 9007199254740991
+          type: integer
+        priceUnits:
+          description: 新成员的实付价(credit units)
+          format: int64
+          maximum: 9007199254740991
+          type: integer
+      required:
+        - id
+        - name
+        - kind
+        - priceUnits
+      type: object
+    PublicStorefrontPaymentMethod:
+      additionalProperties: false
+      properties:
+        kind:
+          description: 付款方式的类型
+          enum:
+            - alipay
+            - wechat
+            - stripe
+            - paypal
+            - unionpay
+            - ldcpay
+            - creem
+            - waffo
+            - epay
+            - custom
+            - redeem_code
+          type: string
+      required:
+        - kind
+      type: object
+    PublicStorefrontRecharge:
+      additionalProperties: false
+      properties:
+        minUnits:
+          description: 最低实付(credit units)
+          format: int64
+          maximum: 9007199254740991
+          type: integer
+      required:
+        - minUnits
+      type: object
+    PublicStorefrontSignupGift:
+      additionalProperties: false
+      properties:
+        amountUnits:
+          description: 每名新成员得到的额度(credit units)
+          format: int64
+          maximum: 9007199254740991
+          type: integer
+        validDays:
+          description: 有效天数;不过期时为 null
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - amountUnits
+        - validDays
       type: object
     PublishConfigInputBody:
       additionalProperties: false
@@ -37919,7 +38544,7 @@ components:
             - total
           type: string
         resetAfter:
-          description: 只计入这一刻之后的用量(手动清零);不能晚于现在
+          description: 只计入这一刻之后的用量(手动清零);不能晚于现在。给 user 或 user_key 设置时与 resetMemberQuotaUsage 同一清零规则(只能清零可代其操作的 active 成员,组织管理员也不能清零本人),否则 403
           format: date-time
           type: string
         timezone:
@@ -38772,29 +39397,6 @@ components:
         - kind
         - codeCount
         - redeemedCount
-      type: object
-    RedeemCapChallengeInputBody:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - //api/schemas/RedeemCapChallengeInputBody.json
-          format: uri
-          readOnly: true
-          type: string
-        solutions:
-          description: 每题 nonce(长度须等于 c)
-          items:
-            format: int64
-            type: integer
-          type: array
-        token:
-          description: Cap 题目 token
-          type: string
-      required:
-        - token
-        - solutions
       type: object
     RedeemCodeBatchSummaryView:
       additionalProperties: false
@@ -42286,6 +42888,22 @@ components:
       required:
         - endpoints
       type: object
+    SaveStorefrontDraftInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/SaveStorefrontDraftInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        values:
+          $ref: "#/components/schemas/StorefrontValues"
+          description: 整个改动集合(替换草稿里原来的改动):门面键 → 取值,null 表示清除显式取值;不在集合里的键保持已发布的取值
+      required:
+        - values
+      type: object
     SaveSystemConfigInputBody:
       additionalProperties: false
       properties:
@@ -43949,6 +44567,66 @@ components:
       required:
         - mode
       type: object
+    SiteAssetVariantView:
+      additionalProperties: false
+      properties:
+        height:
+          format: int64
+          type: integer
+        name:
+          description: 派生尺寸:32=浏览器标签;180=iOS 主屏;192 与 512=PWA;maskable-512=安装后的自适应图标
+          enum:
+            - "32"
+            - "180"
+            - "192"
+            - "512"
+            - maskable-512
+          type: string
+        url:
+          type: string
+        width:
+          format: int64
+          type: integer
+      required:
+        - name
+        - url
+        - width
+        - height
+      type: object
+    SiteAssetView:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/SiteAssetView.json
+          format: uri
+          readOnly: true
+          type: string
+        height:
+          format: int64
+          type: integer
+        ref:
+          description: 写进设置的资源引用(asset:<sha256>)
+          type: string
+        url:
+          description: 保存的图片地址
+          type: string
+        variants:
+          description: 图标的派生尺寸;logo 与二维码为空
+          items:
+            $ref: "#/components/schemas/SiteAssetVariantView"
+          type: array
+        width:
+          format: int64
+          type: integer
+      required:
+        - ref
+        - url
+        - width
+        - height
+        - variants
+      type: object
     SlugPolicyStruct:
       additionalProperties: false
       properties:
@@ -44611,6 +45289,397 @@ components:
         - s3_force_path_style
         - s3_access_key_id
         - s3_secret_configured
+      type: object
+    StorefrontDraftView:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/StorefrontDraftView.json
+          format: uri
+          readOnly: true
+          type: string
+        scope:
+          description: 规范化后的 scope_key
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        updatedBy:
+          description: 最后保存的用户 ID
+          type: string
+        values:
+          $ref: "#/components/schemas/StorefrontValues"
+          description: 草稿里改动的门面键 → 取值;null 表示清除显式取值(全局回到产品默认,组织回到跟随全局)
+        version:
+          description: 草稿版本;保存、发布时作为 If-Match 送回
+          type: string
+      required:
+        - scope
+        - version
+        - values
+        - updatedBy
+        - updatedAt
+      type: object
+    StorefrontPreviewOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/StorefrontPreviewOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        branding:
+          additionalProperties: {}
+          description: 与 GET /api/public/branding 同形状
+          type: object
+        site:
+          $ref: "#/components/schemas/PublicSiteConfig"
+          description: 与 GET /api/public/site 同形状
+        storefront:
+          $ref: "#/components/schemas/PublicStorefrontBody"
+          description: 与 GET /api/public/storefront 同形状
+      required:
+        - site
+        - branding
+        - storefront
+      type: object
+    StorefrontPublicationView:
+      additionalProperties: false
+      properties:
+        changedCount:
+          description: 改动的门面键数
+          format: int64
+          type: integer
+        publishedAt:
+          format: date-time
+          type: string
+        publishedBy:
+          description: 发布的用户 ID
+          type: string
+        version:
+          description: 发布版本;恢复时使用
+          format: int64
+          type: integer
+      required:
+        - version
+        - publishedBy
+        - publishedAt
+        - changedCount
+      type: object
+    StorefrontPublicationsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/StorefrontPublicationsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          description: 最近 10 次门面发布,新的在前
+          items:
+            $ref: "#/components/schemas/StorefrontPublicationView"
+          type: array
+      required:
+        - items
+      type: object
+    StorefrontPublishView:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/StorefrontPublishView.json
+          format: uri
+          readOnly: true
+          type: string
+        changedKeys:
+          description: 这次发布改动的门面键
+          items:
+            type: string
+          type: array
+        publishedVersion:
+          description: 新的发布版本
+          format: int64
+          type: integer
+      required:
+        - publishedVersion
+        - changedKeys
+      type: object
+    StorefrontValues:
+      additionalProperties: false
+      properties:
+        site.brand_color:
+          type:
+            - string
+            - "null"
+        site.brand_color_dark:
+          type:
+            - string
+            - "null"
+        site.contacts:
+          items:
+            additionalProperties: false
+            properties:
+              kind:
+                enum:
+                  - email
+                  - telegram
+                  - discord
+                  - qq_group
+                  - wechat
+                  - url
+                type: string
+              labels:
+                additionalProperties: false
+                properties:
+                  en-US:
+                    maxLength: 32
+                    type: string
+                  ja-JP:
+                    maxLength: 32
+                    type: string
+                  ru-RU:
+                    maxLength: 32
+                    type: string
+                  zh-CN:
+                    maxLength: 32
+                    type: string
+                  zh-TW:
+                    maxLength: 32
+                    type: string
+                type: object
+              qr:
+                maxLength: 2048
+                type: string
+              value:
+                maxLength: 256
+                minLength: 1
+                type: string
+            required:
+              - kind
+              - value
+            type: object
+          maxItems: 4
+          type:
+            - array
+            - "null"
+        site.description:
+          additionalProperties: false
+          properties:
+            en-US:
+              maxLength: 262144
+              type: string
+            ja-JP:
+              maxLength: 262144
+              type: string
+            ru-RU:
+              maxLength: 262144
+              type: string
+            zh-CN:
+              maxLength: 262144
+              type: string
+            zh-TW:
+              maxLength: 262144
+              type: string
+          type:
+            - object
+            - "null"
+        site.docs_url:
+          maxLength: 2048
+          type:
+            - string
+            - "null"
+        site.featured_models:
+          items:
+            maxLength: 256
+            type: string
+          maxItems: 5
+          type:
+            - array
+            - "null"
+        site.footer_html:
+          additionalProperties: false
+          properties:
+            en-US:
+              maxLength: 262144
+              type: string
+            ja-JP:
+              maxLength: 262144
+              type: string
+            ru-RU:
+              maxLength: 262144
+              type: string
+            zh-CN:
+              maxLength: 262144
+              type: string
+            zh-TW:
+              maxLength: 262144
+              type: string
+          type:
+            - object
+            - "null"
+        site.homepage_content:
+          additionalProperties: false
+          properties:
+            en-US:
+              maxLength: 262144
+              type: string
+            ja-JP:
+              maxLength: 262144
+              type: string
+            ru-RU:
+              maxLength: 262144
+              type: string
+            zh-CN:
+              maxLength: 262144
+              type: string
+            zh-TW:
+              maxLength: 262144
+              type: string
+          type:
+            - object
+            - "null"
+        site.homepage_mode:
+          enum:
+            - default
+            - login
+            - markdown
+            - html
+            - iframe
+            - null
+          type:
+            - string
+            - "null"
+        site.icon:
+          maxLength: 2048
+          type:
+            - string
+            - "null"
+        site.logo_dark:
+          maxLength: 2048
+          type:
+            - string
+            - "null"
+        site.logo_light:
+          maxLength: 2048
+          type:
+            - string
+            - "null"
+        site.name:
+          maxLength: 512
+          type:
+            - string
+            - "null"
+        site.privacy_content:
+          additionalProperties: false
+          properties:
+            en-US:
+              maxLength: 262144
+              type: string
+            ja-JP:
+              maxLength: 262144
+              type: string
+            ru-RU:
+              maxLength: 262144
+              type: string
+            zh-CN:
+              maxLength: 262144
+              type: string
+            zh-TW:
+              maxLength: 262144
+              type: string
+          type:
+            - object
+            - "null"
+        site.privacy_mode:
+          enum:
+            - link
+            - markdown
+            - html
+            - iframe
+            - null
+          type:
+            - string
+            - "null"
+        site.public_default_locale:
+          enum:
+            - en-US
+            - zh-CN
+            - zh-TW
+            - ja-JP
+            - ru-RU
+            - null
+          type:
+            - string
+            - "null"
+        site.public_locales:
+          items:
+            enum:
+              - en-US
+              - zh-CN
+              - zh-TW
+              - ja-JP
+              - ru-RU
+            type: string
+          minItems: 1
+          type:
+            - array
+            - "null"
+        site.public_tabs:
+          items:
+            additionalProperties: true
+            type: object
+          maxItems: 5
+          minItems: 2
+          type:
+            - array
+            - "null"
+        site.search_indexing:
+          type:
+            - boolean
+            - "null"
+        site.source_url:
+          maxLength: 2048
+          type:
+            - string
+            - "null"
+        site.terms_content:
+          additionalProperties: false
+          properties:
+            en-US:
+              maxLength: 262144
+              type: string
+            ja-JP:
+              maxLength: 262144
+              type: string
+            ru-RU:
+              maxLength: 262144
+              type: string
+            zh-CN:
+              maxLength: 262144
+              type: string
+            zh-TW:
+              maxLength: 262144
+              type: string
+          type:
+            - object
+            - "null"
+        site.terms_mode:
+          enum:
+            - link
+            - markdown
+            - html
+            - iframe
+            - null
+          type:
+            - string
+            - "null"
       type: object
     StreamEventResult:
       additionalProperties: false
@@ -46296,6 +47365,8 @@ components:
           type:
             - string
             - "null"
+        clientSessionId:
+          type: string
         completedAt:
           format: date-time
           type:
@@ -46303,6 +47374,10 @@ components:
             - "null"
         createdAt:
           format: date-time
+          type: string
+        decisiveChainState:
+          type: string
+        decisiveUpstreamKind:
           type: string
         delivered:
           type: boolean
@@ -46353,6 +47428,8 @@ components:
             - string
             - "null"
         promptPreview:
+          type: string
+        requestCchpId:
           type: string
         requestId:
           type: string
@@ -46518,6 +47595,9 @@ components:
         email:
           description: 成员邮箱
           type: string
+        limitsReadable:
+          description: listTeamMembers 给出:调用方按读取规则能否读取这位成员的用户限额与用量(本人、组织管理员、平台管理员，以及成员所在团队的团队管理员;成员在下级团队时要求 view_descendant);读取另需 quota_policy:read
+          type: boolean
         membershipId:
           description: team membership ID
           type: string
@@ -47806,6 +48886,9 @@ components:
           maxLength: 2048
           minLength: 1
           type: string
+        humanVerification:
+          $ref: "#/components/schemas/DomainBindingHumanVerificationInput"
+          description: 人机验证配置(省略不变;provider=none 禁用并清空凭据)
         inherit:
           description: 是否继承上层品牌身份
           type: boolean
@@ -49708,6 +50791,8 @@ components:
           type:
             - string
             - "null"
+        requestChainState:
+          type: string
         requestId:
           type: string
         result:
@@ -49724,6 +50809,8 @@ components:
         upstreamErrorBodyBytes:
           format: int64
           type: integer
+        upstreamKind:
+          type: string
         upstreamModel:
           type:
             - string
@@ -51509,6 +52596,13 @@ components:
         costUnits:
           format: int64
           type: integer
+        decisiveAttemptNo:
+          format: int64
+          type: integer
+        decisiveChainState:
+          type: string
+        decisiveUpstreamKind:
+          type: string
         durationMs:
           format: int64
           type:
@@ -51648,6 +52742,8 @@ components:
           type:
             - string
             - "null"
+        requestCchpId:
+          type: string
         requestId:
           type: string
         requestMethod:
@@ -55201,6 +56297,10 @@ components:
             - qrcode
             - jsapi
             - app
+            - external_link
+          type: string
+        url:
+          description: 购买兑换码的外部页面地址，仅 external_link 返回
           type: string
       required:
         - method
@@ -55275,6 +56375,8 @@ components:
           format: double
           type: number
         gateway:
+          type: string
+        iconUrl:
           type: string
         id:
           type: string
@@ -57113,13 +58215,98 @@ paths:
         - account
   /api/account/catalog/models:
     get:
-      description: 列表只带列表、筛选与卡片用到的字段，端点 ID 写成 endpointIds 的下标，打开模型时由 GET /api/account/catalog/models/{modelId} 读取详情;响应带 ETag(路由源图版本号、配置发布状态、5 分钟推荐排序时间片与观看者的组织、用户和团队的摘要;响应体按同一个版本号求出),If-None-Match 一致时 304。
+      description: 列表只带列表、筛选与卡片用到的字段，端点 ID 写成 endpointIds 的下标，打开模型时由 GET /api/account/catalog/models/{modelId} 读取详情;响应带 ETag(路由源图版本号、配置发布状态、5 分钟推荐排序时间片与观看者的组织、用户和团队的摘要;响应体按同一个版本号求出),If-None-Match 一致时 304。带列表参数(q、vendor、groupId、capability、endpoint、format、recommended、sort、cursor、limit)时在服务端筛选、排序与翻页，第一页带 total 与 facets,分组与端点表只保留这一页用到的，ETag 也摘要这些参数，登录成员的每个模型带 memberPrice(按运营者的默认密钥设置能路由到的分组的生效倍率范围);不带时返回原来的全量。
       operationId: listCatalogModels
       parameters:
         - in: header
           name: If-None-Match
           schema:
             type: string
+        - description: 按模型名、显示名、厂商或模型族搜索(不区分大小写)
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: 按模型名、显示名、厂商或模型族搜索(不区分大小写)
+            maxLength: 160
+            type: string
+        - description: 厂商(meta.vendor),逗号分隔多个，命中任一个
+          explode: false
+          in: query
+          name: vendor
+          schema:
+            description: 厂商(meta.vendor),逗号分隔多个，命中任一个
+            maxLength: 2000
+            type: string
+        - description: 可用分组 ID,逗号分隔多个，模型的可用分组命中任一个
+          explode: false
+          in: query
+          name: groupId
+          schema:
+            description: 可用分组 ID,逗号分隔多个，模型的可用分组命中任一个
+            maxLength: 8000
+            type: string
+        - description: 能力，逗号分隔多个，模型必须全部具备:vision、function_calling、reasoning、prompt_caching
+          explode: false
+          in: query
+          name: capability
+          schema:
+            description: 能力，逗号分隔多个，模型必须全部具备:vision、function_calling、reasoning、prompt_caching
+            maxLength: 200
+            type: string
+        - description: 入口格式(物理 SDK Endpoint Catalog 端点 ID),逗号分隔多个，模型可用的入口格式命中任一个
+          explode: false
+          in: query
+          name: endpoint
+          schema:
+            description: 入口格式(物理 SDK Endpoint Catalog 端点 ID),逗号分隔多个，模型可用的入口格式命中任一个
+            maxLength: 2000
+            type: string
+        - description: 接入协议，逗号分隔多个，模型可用的入口格式里有任一个:chat_completions、anthropic_messages、responses、gemini_generate_content
+          explode: false
+          in: query
+          name: format
+          schema:
+            description: 接入协议，逗号分隔多个，模型可用的入口格式里有任一个:chat_completions、anthropic_messages、responses、gemini_generate_content
+            maxLength: 200
+            type: string
+        - description: 只返回推荐模型(最多 5 个，按推荐排序;没有用量数据时按发布时间从新到旧;成员的默认密钥调不到的模型不返回)
+          explode: false
+          in: query
+          name: recommended
+          schema:
+            description: 只返回推荐模型(最多 5 个，按推荐排序;没有用量数据时按发布时间从新到旧;成员的默认密钥调不到的模型不返回)
+            type: boolean
+        - description: 排序;缺省 recommended_asc(推荐的在前，其余按发布时间从新到旧)
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: 排序;缺省 recommended_asc(推荐的在前，其余按发布时间从新到旧)
+            enum:
+              - recommended_asc
+              - releasedAt_desc
+              - releasedAt_asc
+              - name_asc
+              - name_desc
+            type: string
+        - description: 上一页返回的 nextCursor 或 prevCursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: 上一页返回的 nextCursor 或 prevCursor
+            type: string
+        - description: 每页条数;省略时返回全部
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: 每页条数;省略时返回全部
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
       responses:
         "200":
           content:
@@ -57154,6 +58341,14 @@ paths:
           required: true
           schema:
             description: 模型目录项 ID
+            type: string
+        - description: 调用方本人的一把 LLM token 的 ID;给出时 memberPrice 按这把密钥的路由设置计算,不是本人的或不存在时 404
+          explode: false
+          in: query
+          name: keyId
+          schema:
+            description: 调用方本人的一把 LLM token 的 ID;给出时 memberPrice 按这把密钥的路由设置计算,不是本人的或不存在时 404
+            maxLength: 128
             type: string
       responses:
         "200":
@@ -57349,7 +58544,7 @@ paths:
         - account
   /api/account/create/agent-prompt:
     post:
-      description: 返回本人的创作密钥明文、密钥 ID 与创作页对本人可用的生成模型;还没有创作密钥时先签发。与 revealLLMToken 相同:经人机验证 gate(llm_token.reveal)与近期敏感认证,每次调用记一条 llm_token.reveal 审计。需要 task:submit 权限(org scope)。
+      description: 为当前用户签发一枚最小权限的管理 API token(供 cchp-cli 的 cchp create 使用),返回明文(仅创建时返回一次)、token ID、前缀、授予权限、过期时间与创作页对本人可用的生成模型,不签发、不查看任何创作 LLM 密钥。需经近期敏感认证(10 分钟内用户会话)与人机验证 gate(auth_token.create),在同事务写一条 token.create 强审计。需要 task:submit 权限(org scope)。
       operationId: getCreateAgentPrompt
       parameters:
         - description: 人机验证 proof(challenge gate 命中时携带)
@@ -57380,131 +58575,7 @@ paths:
         - bearerUserSession: []
         - managementBearer: []
         - apiKeySession: []
-      summary: 读取复制给外部 Agent 的连接信息
-      tags:
-        - create
-  /api/account/create/attachments:
-    post:
-      description: 上传一张图片(jpeg / png / webp)或一段视频(mp4 / quicktime),类型按内容识别，写入生效的任务结果存储。超过大小上限、或本人未过期的上传文件总大小到达上限时返回 413;类型不支持返回 415;没有生效的任务结果存储返回 409;每分钟上传数到达上限时返回 429。需要 task:submit 权限(org scope)。
-      operationId: uploadCreateAttachment
-      requestBody:
-        content:
-          multipart/form-data:
-            schema:
-              properties:
-                file:
-                  contentMediaType: application/octet-stream
-                  format: binary
-                  type: string
-              required:
-                - file
-              type: object
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CreateAttachment"
-          description: Created
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/CchpErrorModel"
-          description: Error
-      security:
-        - userSessionCookie: []
-        - bearerUserSession: []
-        - managementBearer: []
-        - apiKeySession: []
-      summary: 上传创作的输入文件
-      tags:
-        - create
-  /api/account/create/attachments/{attachmentId}/content:
-    get:
-      description: 本人上传的输入文件。控制面读出文件后流式返回，支持单段 Range 与 If-None-Match,多段 Range 按整份返回,不跳转。文件已过期或已删除返回 410(错误码 31100);文件所在的存储暂时不可用返回 503(错误码 10016)。需要 task:read 权限(org scope)。
-      operationId: getCreateAttachmentContent
-      parameters:
-        - description: 附件 ID
-          in: path
-          name: attachmentId
-          required: true
-          schema:
-            description: 附件 ID
-            maxLength: 64
-            minLength: 1
-            type: string
-        - description: 组织 ID;请求带了 X-CCH-Organization 请求头时以请求头为准
-          explode: false
-          in: query
-          name: organization
-          schema:
-            description: 组织 ID;请求带了 X-CCH-Organization 请求头时以请求头为准
-            format: uuid
-            type: string
-        - description: 字节范围
-          in: header
-          name: Range
-          schema:
-            description: 字节范围
-            type: string
-        - description: 上次响应的 ETag
-          in: header
-          name: If-None-Match
-          schema:
-            description: 上次响应的 ETag
-            type: string
-      responses:
-        "200":
-          content:
-            application/octet-stream:
-              schema:
-                contentMediaType: application/octet-stream
-                format: binary
-                type: string
-          description: 文件内容
-          headers:
-            Accept-Ranges:
-              description: bytes
-              schema:
-                type: string
-            Content-Disposition:
-              description: 呈现方式与文件名
-              schema:
-                type: string
-            ETag:
-              description: 内容摘要
-              schema:
-                type: string
-        "206":
-          content:
-            application/octet-stream:
-              schema:
-                contentMediaType: application/octet-stream
-                format: binary
-                type: string
-          description: 部分内容(带 Range)
-          headers:
-            Content-Range:
-              description: 返回的字节范围
-              schema:
-                type: string
-        "304":
-          description: 内容没有变化(If-None-Match)
-        "416":
-          description: Range 超出文件长度
-          headers:
-            Content-Range:
-              description: 文件长度
-              schema:
-                type: string
-      security:
-        - userSessionCookie: []
-        - bearerUserSession: []
-        - managementBearer: []
-        - apiKeySession: []
-      summary: 读取创作的输入文件
+      summary: 签发教外部 Agent 使用创作功能的管理 API token 与可用模型
       tags:
         - create
   /api/account/create/bootstrap:
@@ -57646,7 +58717,7 @@ paths:
         - create
   /api/account/create/sessions/{sessionId}:
     delete:
-      description: 删除会话、它的回合、回合生成的结果文件和只在这个会话里用过的上传文件;还没有开始的回合取消且不计费，能取消的任务一并取消。任务记录与扣费保留，任务历史里的文件显示为已删除。需要 task:submit 权限(org scope)。
+      description: 删除会话、它的回合与回合生成的结果文件;还没有开始的回合取消且不计费,能取消的任务一并取消。任务记录与扣费保留,任务历史里的文件显示为已删除。需要 task:submit 权限(org scope)。
       operationId: deleteCreateSession
       parameters:
         - description: 会话 ID
@@ -57771,7 +58842,7 @@ paths:
         - create
   /api/account/create/turns:
     post:
-      description: 把一次生成请求排进队列，由网关代本人发出;sessionId 为空时新建会话。支持 application/json 与 multipart/form-data(payload + 文件分段，inputs 中 kind=upload 通过 fileField 引用文件分段)。同一 Idempotency-Key 重放返回原回合，请求体不同时返回 409。参数不在模型的能力档案里、输入不可用、输入文件总大小超过上限或密钥不能用时返回 422;文件超过大小上限返回 413;文件类型不支持返回 415;在途回合、每分钟提交数或上传数到达上限时返回 429。需要 task:submit 权限(org scope)。
+      description: 提交一次生成请求并由网关代本人发出;sessionId 为空时新建会话。支持 application/json(纯文本、复用的已生成结果 kind=result 或外部 HTTPS 地址 kind=url)与 multipart/form-data(payload JSON + 临时图片文件分段,inputs 中 kind=upload 通过 fileField 引用同一次请求中的图片分段;CCHP 不持久化任何用户上传文件)。同一 Idempotency-Key 重放返回原回合,请求体或上传文件不同时返回 409。钱包可用余额不足(错误码 20004)或后付费组织本月授信额度不足(错误码 20018)时直接返回 402,不创建会话、回合或占用在途名额。参数不在模型的能力档案里、输入不可用、输入文件总大小超过上限或密钥不能用时返回 422;图片超过大小上限返回 413;文件类型不支持返回 415;在途回合或每分钟提交数到达上限时返回 429;网关直投节点暂不可用时返回 503。需要 task:submit 权限(org scope)。
       operationId: submitCreateTurn
       parameters:
         - description: 本次提交的幂等键
@@ -58928,7 +59999,7 @@ paths:
         - auth
   /api/account/invitations/accept:
     post:
-      description: 绑定当前已认证本地用户与受邀邮箱，校验 token、pending 单次状态及双 TTL 后，经 outbox 异步成员化。客户端不能指定组织、用户、角色或邀请 ID。
+      description: 绑定当前已认证本地用户与受邀邮箱，校验 token、pending 单次状态及双 TTL 后，经 outbox 异步成员化。组织已停用时返回 409 invitation_organization_suspended,不入队，邀请保持有效。同一组织的邀请写入仍然冲突时 503(Retry-After),稍后用同一个请求重试。客户端不能指定组织、用户、角色或邀请 ID。
       operationId: acceptInvitation
       parameters:
         - description: 人机验证 proof(challenge gate 命中时携带)
@@ -58964,7 +60035,7 @@ paths:
         - invitation
   /api/account/invitations/preview:
     post:
-      description: 凭高熵邀请 token 返回目标组织与角色。匿名可达；无效、过期或已消费邀请统一返回 404。
+      description: 凭高熵邀请 token 返回目标组织与角色，以及组织是否已停用(停用时接受邀请返回 409)。匿名可达；无效、过期或已消费邀请统一返回 404。
       operationId: previewInvitation
       requestBody:
         content:
@@ -62728,7 +63799,7 @@ paths:
       tags:
         - invitation
     post:
-      description: 生成不可猜邀请 token(首次请求及同幂等键 TTL 内重放返回,落库暂存 AAD 绑定密文)→ 经 outbox invite_member 异步确认邀请(worker 复核组织状态与角色等级)。需要 member:invite 权限(org scope)。
+      description: 生成不可猜邀请 token(首次请求及同幂等键 TTL 内重放返回,落库暂存 AAD 绑定密文)→ 经 outbox invite_member 异步确认邀请(worker 复核组织状态与角色等级)。收不到邮件的地址(域名没有点、标签以 - 开头或结尾、本地部分超过 64 字节、顶级域名全是数字等)返回 422。同一组织的邀请写入仍然冲突时 503(Retry-After),稍后用同一个 Idempotency-Key 重试。需要 member:invite 权限(org scope)。
       operationId: inviteMember
       parameters:
         - description: 组织 ID
@@ -62781,7 +63852,7 @@ paths:
         - invitation
   /api/account/orgs/{orgId}/invitations/{invitationId}:
     delete:
-      description: 经 outbox revoke_invitation 异步撤销邀请(worker 复核撤销权限后置为 revoked)。org 收敛(跨 org/不存在 → 404)。需要 member:revoke_invitation 权限(org scope)。
+      description: 经 outbox revoke_invitation 异步撤销邀请(worker 复核撤销权限后置为 revoked)。org 收敛(跨 org/不存在 → 404)。调用者的角色必须严格高于邀请的角色(与 worker 同一规则),否则当场 403 invitation_revoke_role_too_high,不入队。前一个接受或撤销失败后可以再撤销。同一组织的邀请写入仍然冲突时 503(Retry-After),稍后重试。需要 member:revoke_invitation 权限(org scope)。
       operationId: revokeInvitation
       parameters:
         - description: 组织 ID
@@ -63467,7 +64538,7 @@ paths:
       tags:
         - llm-tokens
     post:
-      description: 为当前组织签发一个归属调用方的 LLM token(token_type=llm 网关凭据)。创建响应返回明文,之后所属者可经 reveal 端点再次取回;DB 存 HMAC hash + 信封密文 + 同 tx 强审计。需要 llm_token:create 权限或 token@self:write(org scope)。limits 非空时在同一事务内创建 user_key 限额策略,另需 quota_policy:write;限额校验或保存失败时 token 不创建。
+      description: 为当前组织签发一个归属调用方的 LLM token(token_type=llm 网关凭据)。创建响应返回明文,之后所属者可经 reveal 端点再次取回;DB 存 HMAC hash + 信封密文 + 同 tx 强审计。需要 llm_token:create 权限或 token@self:write(org scope)。limits 非空时在同一事务内创建 user_key 限额策略,另需 quota_policy:write;为本人新建的 token 一并设置的限额作为首次设置允许;限额校验或保存失败时 token 不创建。
       operationId: createLLMToken
       parameters:
         - description: 组织 ID
@@ -64750,7 +65821,7 @@ paths:
         - member-billing
   /api/account/orgs/{orgId}/members/{userId}/billing/quota-adjustments:
     post:
-      description: 修改成员自己的限额(用户层限额策略):每个维度可以在现有限额上增减(成员没有自己的限额时以继承的生效限额为基数)、设为一个值或取消成员自己的限额(改为继承)。生效限额按各层同维取最严,高于继承层级的限额不放宽生效值。同事务写操作记录与 member_billing.quota_adjust 强审计;新的限额须落在租户权益内(超权益 403)。需要 Idempotency-Key;目标规则同 revokeMemberPackage。需要 member_billing:adjust_quota 权限(org scope)。
+      description: 修改成员自己的限额(用户层限额策略):每个维度可以在现有限额上增减(成员没有自己的限额时以继承的生效限额为基数)、设为一个值或取消成员自己的限额(改为继承)。生效限额按各层同维取最严,高于继承层级的限额不放宽生效值。同事务写操作记录与 member_billing.quota_adjust 强审计;新的限额须落在租户权益内(超权益 403)。需要 Idempotency-Key;目标规则同 revokeMemberPackage。需要 member_billing:adjust_quota 权限(org scope),且调用方能设置该成员的 user 限额(与 createQuotaPolicy 同一设置者规则,否则 403)。
       operationId: adjustMemberQuota
       parameters:
         - description: 组织 ID
@@ -64805,7 +65876,7 @@ paths:
         - member-billing
   /api/account/orgs/{orgId}/members/{userId}/billing/quota-adjustments/preview:
     post:
-      description: 按与执行相同的规则计算调整后成员自己的限额与成员维度的生效限额(含继承层级与组织树限额池)。不写入任何数据。需要 member_billing:adjust_quota 权限(org scope)。
+      description: 按与执行相同的规则计算调整后成员自己的限额与成员维度的生效限额(含继承层级与组织树限额池)。不写入任何数据。需要 member_billing:adjust_quota 权限(org scope),且调用方能设置该成员的 user 限额(与 createQuotaPolicy 同一设置者规则,否则 403)。
       operationId: previewMemberQuotaAdjustment
       parameters:
         - description: 组织 ID
@@ -64851,7 +65922,7 @@ paths:
         - member-billing
   /api/account/orgs/{orgId}/members/{userId}/billing/quota/reset:
     post:
-      description: 在不修改历史 usage_logs 与财务账本的前提下,将成员用户层策略指定信用维度的 resetAfter 推进到当前时刻,使该成员当前窗口用量立即归零并从当前时刻起重新计数;保留原有窗口算法(包括默认 rolling_cf 与自定义 calendar/cycle/aligned/rolling),在下一个窗口周期自动恢复正常边界。若成员仅继承组织成员默认限额(尚无已启用的 user 策略),会自动创建一条零限额的 user 策略承载清零水印。仅影响该成员的 user 与 organization_member 限额,不绕过 user_key、team 或 organization 限额池。需要 Idempotency-Key、quota_policy:write 权限及成员所在层级的限额设置权(平台管理员、组织管理员或成员所在团队及上级团队的团队管理员)。
+      description: 在不修改历史 usage_logs 与财务账本的前提下,将成员用户层策略指定信用维度的 resetAfter 推进到当前时刻,使该成员当前窗口用量立即归零并从当前时刻起重新计数;保留原有窗口算法(包括默认 rolling_cf 与自定义 calendar/cycle/aligned/rolling),在下一个窗口周期自动恢复正常边界。若成员仅继承组织成员默认限额(尚无已启用的 user 策略),会自动创建一条零限额的 user 策略承载清零水印。仅影响该成员的 user 与 organization_member 限额,不绕过 user_key、team 或 organization 限额池。需要 Idempotency-Key、quota_policy:write 权限及该成员 user 限额的设置权(与 createQuotaPolicy 同一设置者规则:平台管理员之外的调用方不能清零本人、平台管理员与组织角色高于自己的成员的用量,不是组织管理员时也不能清零团队管理员的用量)。
       operationId: resetMemberQuotaUsage
       parameters:
         - description: 组织 ID
@@ -65157,7 +66228,7 @@ paths:
       tags:
         - tokens
     post:
-      description: 为本组织成员签发一把 LLM key,字段与「密钥管理」的 createLLMToken 相同(名称、路由策略、模型白名单、隐私过滤、到期时间、浏览器登录与限额)。响应返回一次明文;同一 Idempotency-Key 重放不再返回明文。limits 非空时另需 quota_policy:write。同事务写 llm_key.create 审计(含成员)。目标规则同 listMemberLLMKeys。需要 member_llm_key:create 权限(org scope)。
+      description: 为本组织成员签发一把 LLM key,字段与「密钥管理」的 createLLMToken 相同(名称、路由策略、模型白名单、隐私过滤、到期时间、浏览器登录与限额)。响应返回一次明文;同一 Idempotency-Key 重放不再返回明文。limits 非空时另需 quota_policy:write,且调用方能设置该成员的 user 限额(与 createQuotaPolicy 的 user_key 设置者规则相同,否则 403)。同事务写 llm_key.create 审计(含成员)。目标规则同 listMemberLLMKeys。需要 member_llm_key:create 权限(org scope)。
       operationId: createMemberLLMKey
       parameters:
         - in: path
@@ -66171,7 +67242,7 @@ paths:
       tags:
         - models
     post:
-      description: 创建组织级模型目录项(source 默认 manual);canonical_name 活跃唯一,冲突 409;启用的模型不能与生效的本组织别名或全局别名同名,冲突 409(model_name_is_org_alias / model_name_is_global_alias)。需要 provider:write 权限(org scope)。
+      description: 创建组织级模型目录项，默认使用手动价格。同一组织中规范化名称相同的活跃模型复用原 ID。名称被其他模型的有效别名占用时返回 409。需要 provider:write 权限(org scope)。
       operationId: createModel
       parameters:
         - description: 组织 ID(与 Identity 一致)
@@ -66393,7 +67464,7 @@ paths:
       tags:
         - models
     patch:
-      description: 部分更新模型目录项;省略字段保持原值。修改全局模型(orgId=null)时，修改写到本组织的同名副本上(没有时复制全局模型建一个并按全局模型当前的价格定价，本组织指向全局模型的精确规则、重定向与组织别名改指副本)，只对本组织生效，响应是副本，全局模型保持不变;将存在同名启用全局云端模型的本组织模型 source 切回 cloud 时，归还本组织引用并停用本组织副本，恢复跟随全局云端模型，响应为全局模型。需要 provider:write 权限(org scope)。
+      description: 部分更新本组织的模型目录项。修改全局模板时，在组织副本上冻结当前价格并更新字段。切回 cloud 时，同一组织模型 ID 恢复跟随模板，响应返回本组织模型。需要 provider:write 权限(org scope)。
       operationId: updateModel
       parameters:
         - description: 组织 ID(与 Identity 一致)
@@ -75149,15 +76220,15 @@ paths:
         - team
   /api/account/orgs/{orgId}/teams/{teamId}/members:
     get:
-      description: 返回团队成员列表(org 隔离)。需要 team_member:read 权限(org scope)。
+      description: 返回团队成员列表(org 隔离,支持 limit/cursor keyset 分页)。需要 team_member:read 权限(org scope),且调用者须为组织管理员或可管理该团队的团队管理员。
       operationId: listTeamMembers
       parameters:
-        - description: 组织 ID
+        - description: 组织 ID(与 Identity 一致)
           in: path
           name: orgId
           required: true
           schema:
-            description: 组织 ID
+            description: 组织 ID(与 Identity 一致)
             type: string
         - description: 团队 ID
           in: path
@@ -75166,6 +76237,24 @@ paths:
           schema:
             description: 团队 ID
             type: string
+        - description: 上一页返回的 nextCursor;缺省从第一页拉起
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: 上一页返回的 nextCursor;缺省从第一页拉起
+            type: string
+        - description: 每页条数
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: 每页条数
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
       responses:
         "200":
           content:
@@ -75687,7 +76776,7 @@ paths:
         - quota
   /api/account/quota/policies:
     get:
-      description: 列出当前组织(或 orgId 指定的可管理后代组织)的 quota policy(支持 scopeType / enabled 过滤 + cursor 分页)。需要 quota_policy:read 权限(org scope);后代组织还要求组织管理员角色与 view_descendant 层级授权;非组织管理员成员(org_user)查询 team scope 时必须指定可见团队的 scopeId 且不能不带 scopeType 列出全组织策略;只持有 token@self:read 的成员只能按 scopeType=user_key + 本人 key,或 scopeType=user + 本人 ID 查询自己的限额。
+      description: 列出当前组织(或 orgId 指定的可管理后代组织)的 quota policy(支持 scopeType / enabled 过滤 + cursor 分页)。需要 quota_policy:read 权限(org scope);后代组织还要求组织管理员角色与 view_descendant 层级授权;非组织管理员成员(org_user)查询 team scope 时必须指定可见团队的 scopeId 且不能不带 scopeType 列出全组织策略;只持有 token@self:read 的成员只能按 scopeType=user_key + 本人 key,或 scopeType=user + 本人 ID 查询自己的限额。行按读取规则返回:user 是本人、组织管理员与用户所在团队的团队管理员(用户在下级团队时要求 view_descendant),user_key 按密钥所有者同一规则,team 是可见团队,provider / provider_key / provider_group 要求能设置其限额(组织管理员与平台管理员同样按 token 授予范围判定)。同时按 scopeType 与 scopeId 查询读不到的限额对象返回 403;其余查询只返回可读的行:每次请求最多读取 1000 行，凑满 limit、读完或读到上限为止;读到上限时本页可能不满甚至为空，仍给出 nextCursor。按 nextCursor 继续翻页，直到 nextCursor 为空。
       operationId: listQuotaPolicies
       parameters:
         - description: 目标组织 ID;省略或等于当前组织 = 当前组织。指向其他组织时,该组织必须是当前组织的可管理后代(组织管理员 + 层级授权 view_descendant / manage_descendant)。
@@ -75771,7 +76860,7 @@ paths:
       tags:
         - quota
     post:
-      description: 为当前组织(或 orgId 指定的可管理后代组织)的指定 scope 创建 quota policy;scopeType=organization / organization_member 时 scopeId 必须等于目标组织(否则 422);其余 scope 的 scopeId 必须指向目标组织的实体,不存在或属于其他组织时返回 422 referenced_resource_not_found(两种情况响应相同),实体校验与写入在同一事务;须落在租户权益内(超权益 403)。同 tx 写强审计。需要 quota_policy:write 权限(org scope);后代组织还要求组织管理员角色与 manage_descendant 层级授权。各层级的设置者:organization 只有平台管理员;organization_member 是组织管理员;team 是组织管理员及具有 manage_descendant 授权的上级团队的团队管理员(不能设置自己所在团队);user 是用户所在团队(含上级团队)的团队管理员与组织管理员;其余调用方 403。
+      description: 为当前组织(或 orgId 指定的可管理后代组织)的指定 scope 创建 quota policy;scopeType=organization / organization_member 时 scopeId 必须等于目标组织(否则 422);其余 scope 的 scopeId 必须指向目标组织的实体,不存在或属于其他组织时返回 422 referenced_resource_not_found(两种情况响应相同),实体校验与写入在同一事务;须落在租户权益内(超权益 403)。同 tx 写强审计。需要 quota_policy:write 权限(org scope);后代组织还要求组织管理员角色与 manage_descendant 层级授权。各层级的设置者:organization 只有平台管理员;organization_member 是组织管理员;team 是组织管理员及具有 manage_descendant 授权的上级团队的团队管理员(不能设置自己所在团队);user 是平台管理员(任意状态的组织成员)、组织管理员(任意状态的组织成员，含本人;不能设置平台管理员与组织角色高于自己的成员),以及用户所在团队的团队管理员(只能设置 active 成员，不能设置本人、平台管理员、组织角色高于自己的成员与团队管理员;用户在下级团队时要求 manage_descendant);user_key 与密钥所有者的 user 同一规则;provider 与 provider_group 是持有 provider:write 的调用方,provider_key 是持有 provider_key:write 的调用方(平台管理员同样按 token 授予范围判定);其余调用方 403。设置者规则在写入事务里判定。
       operationId: createQuotaPolicy
       parameters:
         - description: 目标组织 ID;省略或等于当前组织 = 当前组织。指向其他组织时,该组织必须是当前组织的可管理后代(组织管理员 + 层级授权 manage_descendant)。
@@ -75935,7 +77024,7 @@ paths:
         - quota
   /api/account/quota/status:
     get:
-      description: 列出目标组织(或 orgId 指定的可管理后代组织)里一个 scope 每个设有上限的维度,以及组织里其他层级设有上限、这个 scope 只计数的花费维度(limit = 0):上限、与准入一致的实时用量、余量、当前生效的窗口、清零时刻与下一个窗口的起点。团队的用量含下级团队,组织的用量含下级组织。需要 quota_policy:read 权限(org scope);organization scope 另要求能看到组织全部用量(组织管理员);非组织管理员成员查询 team scope 时只能查询其可见团队(本团队与有 view_descendant 授权的子团队);只持有 token@self:read 的成员只能查询 scopeType=user + 本人 ID 或 scopeType=user_key + 本人密钥。用量不可读(没有 Dragonfly)时返回 503。
+      description: 列出目标组织(或 orgId 指定的可管理后代组织)里一个 scope 每个设有上限的维度,以及组织里其他层级设有上限、这个 scope 只计数的花费维度(limit = 0):上限、与准入一致的实时用量、余量、当前生效的窗口、清零时刻与下一个窗口的起点。团队的用量含下级团队,组织的用量含下级组织。需要 quota_policy:read 权限(org scope);organization scope 另要求能看到组织全部用量(组织管理员);非组织管理员成员查询 team scope 时只能查询其可见团队(本团队与有 view_descendant 授权的子团队);user 只能由本人、组织管理员与用户所在团队的团队管理员(用户在下级团队时要求 view_descendant)查询,user_key 按密钥所有者同一规则,provider / provider_key / provider_group 只能由能设置其限额的调用方查询(组织管理员与平台管理员同样按 token 授予范围判定),其余调用方 403;只持有 token@self:read 的成员只能查询 scopeType=user + 本人 ID 或 scopeType=user_key + 本人密钥。用量不可读(没有 Dragonfly)时返回 503。
       operationId: getQuotaStatus
       parameters:
         - description: 目标组织 ID;省略或等于当前组织 = 当前组织。指向其他组织时,该组织必须是当前组织的可管理后代(组织管理员 + 层级授权 view_descendant)。
@@ -80729,6 +81818,77 @@ paths:
       summary: 钱包可用支付方式
       tags:
         - payment
+  /api/account/wallet/payment/channels/{channelId}/icon:
+    get:
+      operationId: getWalletPaymentChannelIcon
+      parameters:
+        - in: path
+          name: channelId
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: If-None-Match
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            image/jpeg:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/png:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/svg+xml:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/webp:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/x-icon:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: 图标字节
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Security-Policy:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+            Cross-Origin-Resource-Policy:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+        "304":
+          description: If-None-Match 与当前图标的 ETag 一致
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 读取钱包中可见支付链接渠道的站点图标
+      tags:
+        - payment
   /api/account/wallet/payment/orders:
     post:
       operationId: createPaymentOrder
@@ -81110,6 +82270,31 @@ paths:
       summary: 钱包商店
       tags:
         - wallet
+  /api/account/whoami:
+    get:
+      description: 返回当前已认证用户的身份脱敏视图(org / user / role 等);不回 token / secret / 内部 id。需要已认证(用户会话 cookie / CLI 会话 / 管理 API token 任一)。
+      operationId: getAccountWhoami
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 查看当前已认证身份
+      tags:
+        - account
   /api/admin/audit-logs:
     get:
       description: 强审计事件投影:payload 已经过 redaction,不含 secret / 完整 token / 完整请求体。需要 audit:read 权限(org scope);全平台上下文的平台管理员检索全部组织(可按 organizationId 筛选),读取前提交访问审计。
@@ -86832,6 +88017,77 @@ paths:
       summary: 更新支付渠道(密钥留空保持现值)
       tags:
         - payment
+  /api/admin/payment/channels/{channelId}/icon:
+    get:
+      operationId: getPaymentChannelIcon
+      parameters:
+        - in: path
+          name: channelId
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: If-None-Match
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            image/jpeg:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/png:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/svg+xml:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/webp:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+            image/x-icon:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: 图标字节
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Security-Policy:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+            Cross-Origin-Resource-Policy:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+        "304":
+          description: If-None-Match 与当前图标的 ETag 一致
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 读取支付链接渠道的站点图标
+      tags:
+        - payment
   /api/admin/payment/channels/{channelId}/test:
     post:
       operationId: testPaymentChannel
@@ -90002,7 +91258,7 @@ paths:
         - security-challenge-admin
   /api/admin/security/challenges/overview:
     get:
-      description: 返回窗口内 challenge 事件结果聚合(verified/failed/fail-open)。需要 config:read 权限(system scope)。
+      description: 返回窗口内 challenge 事件结果聚合(verified/failed/fail-open)与已启用人机验证的域名数量。需要 config:read 权限(system scope)。
       operationId: getSecurityChallengeOverview
       parameters:
         - description: 统计的组织 ID(空=当前身份组织)
@@ -90043,16 +91299,21 @@ paths:
         - security-challenge-admin
   /api/admin/security/challenges/providers/{providerConfigId}/check:
     post:
-      description: 对 challenge provider 做健康检查。内置 Cap PoW 零外部依赖恒健康;云 provider 需 live siteverify,此处不执行 → 诚实返回 unavailable(绝不在未校验前提下冒充 healthy)。需要 config:read 权限(system scope)。
+      description: 对独立 Cap 服务(capd)或外部云 CAPTCHA 提供方做连通性与 siteverify 协议探活(可传已有 bindingId 或显式 endpoint/siteKey/secret,不回显密钥)。未提供目标凭据时诚实返回 unavailable。需要 config:read 权限(system scope)。
       operationId: checkSecurityChallengeProvider
       parameters:
-        - description: challenge provider 配置 ID
+        - description: challenge provider 类型(cap/turnstile/hcaptcha/recaptcha_v2/recaptcha_v3)
           in: path
           name: providerConfigId
           required: true
           schema:
-            description: challenge provider 配置 ID
+            description: challenge provider 类型(cap/turnstile/hcaptcha/recaptcha_v2/recaptcha_v3)
             type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckSecurityChallengeProviderBody"
       responses:
         "200":
           content:
@@ -90071,7 +91332,7 @@ paths:
         - bearerUserSession: []
         - managementBearer: []
         - apiKeySession: []
-      summary: 人机验证 provider 健康检查(无状态)
+      summary: 人机验证提供方连通性检查
       tags:
         - security-challenge-admin
   /api/admin/security/ip-blocklist:
@@ -90159,6 +91420,68 @@ paths:
       summary: 解除一个 IP 的自动封禁
       tags:
         - admin-config
+  /api/admin/site-assets:
+    post:
+      description: 请求体是 PNG、JPEG 或 WebP 图片(不超过 1 MiB、4096×4096),或者给出 url 由服务端经出站代理下载(拒绝私网地址)。服务端按内容识别格式,解码后重新编码为 PNG(去掉全部元数据),图标缩放到 512×512 并生成 32、180、192、512 与 maskable 512 的派生图。不收 SVG。返回写进设置的资源引用 asset:<sha256>;同一张图片得到同一个引用。不满足规则时 422,params.reason 是原因(unsupported_type、too_large、dimensions、not_square、too_small、aspect_ratio、unreachable)。需要该范围的 config:write 权限。
+      operationId: uploadSiteAsset
+      parameters:
+        - description: 编辑的门面范围 scope_key(global:* 或 organization:{orgId})
+          explode: false
+          in: query
+          name: scope
+          schema:
+            default: global:*
+            description: 编辑的门面范围 scope_key(global:* 或 organization:{orgId})
+            maxLength: 320
+            type: string
+        - description: 用途:icon=正方形图标(≥512×512);logo=横版 logo(高 ≥64,宽高比 ≤8:1);qr=微信二维码(正方形,≥128×128)
+          explode: false
+          in: query
+          name: purpose
+          required: true
+          schema:
+            description: 用途:icon=正方形图标(≥512×512);logo=横版 logo(高 ≥64,宽高比 ≤8:1);qr=微信二维码(正方形,≥128×128)
+            enum:
+              - icon
+              - logo
+              - qr
+            type: string
+        - description: 粘贴的图片地址(https);给出时请求体为空,由服务端下载后按同样的规则处理
+          explode: false
+          in: query
+          name: url
+          schema:
+            description: 粘贴的图片地址(https);给出时请求体为空,由服务端下载后按同样的规则处理
+            maxLength: 2048
+            type: string
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteAssetView"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 上传门面图片(图标、logo、微信二维码)
+      tags:
+        - admin-config
   /api/admin/site/resolve-link:
     get:
       operationId: resolveSiteLink
@@ -90191,6 +91514,324 @@ paths:
         - managementBearer: []
         - apiKeySession: []
       summary: 解析站内 / 站外链接(站外取标题 + 图标供预览,并标记本地 / 局域网目标)
+      tags:
+        - admin-config
+  /api/admin/storefront/draft:
+    delete:
+      description: 放弃这个范围打开的门面草稿,与保存一样串行进行。If-Match 给出时必须是草稿的版本:不符,或草稿已经发布、放弃时 409(params.currentVersion 是当前版本,没有草稿时为空)。没有给出版本且没有草稿时 404。需要该范围的 config:write 权限。
+      operationId: discardStorefrontDraft
+      parameters:
+        - description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+          explode: false
+          in: query
+          name: scope
+          schema:
+            default: global:*
+            description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+            maxLength: 320
+            type: string
+        - description: 调用方看到的草稿版本;给出时必须与草稿一致
+          in: header
+          name: If-Match
+          schema:
+            description: 调用方看到的草稿版本;给出时必须与草稿一致
+            maxLength: 80
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 放弃门面草稿
+      tags:
+        - admin-config
+    get:
+      description: 返回这个范围打开的门面草稿:改动的门面键与取值、版本、最后保存的人与时间;没有草稿时 404。需要该范围的 config:write 权限。
+      operationId: getStorefrontDraft
+      parameters:
+        - description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+          explode: false
+          in: query
+          name: scope
+          schema:
+            default: global:*
+            description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+            maxLength: 320
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorefrontDraftView"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 读取门面草稿
+      tags:
+        - admin-config
+    put:
+      description: 用请求里的改动集合替换草稿里原来的改动(没有草稿时新建)。只接受门面键:站点名、图标、logo、品牌色、首页形态与内容、推荐模型、顶栏 Tab、页脚补充、联系方式、文档地址、条款与隐私、默认语言与开放的语言、描述、搜索引擎收录;源代码地址只在全局、只给平台管理员。已有草稿时 If-Match 必须是它的版本,不符 409(params.currentVersion 是当前版本)。取值校验失败 422,params.field 是键名。草稿发布之前访客看不到。需要该范围的 config:write 权限。
+      operationId: saveStorefrontDraft
+      parameters:
+        - description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+          explode: false
+          in: query
+          name: scope
+          schema:
+            default: global:*
+            description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+            maxLength: 320
+            type: string
+        - description: 调用方看到的草稿版本;还没有草稿时省略
+          in: header
+          name: If-Match
+          schema:
+            description: 调用方看到的草稿版本;还没有草稿时省略
+            maxLength: 80
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveStorefrontDraftInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorefrontDraftView"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 保存门面草稿
+      tags:
+        - admin-config
+  /api/admin/storefront/preview:
+    get:
+      description: 与公开的站点投影、品牌与门面汇总同形状,取值是这个范围已发布的取值叠加草稿(没有草稿时就是访客现在看到的)。组织范围按它的白标域名求值,没有生效的白标域名时 404。响应 no-store。需要该范围的 config:write 权限。
+      operationId: getStorefrontPreview
+      parameters:
+        - description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+          explode: false
+          in: query
+          name: scope
+          schema:
+            default: global:*
+            description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+            maxLength: 320
+            type: string
+        - description: 预览的语言;省略时是默认语言
+          explode: false
+          in: query
+          name: locale
+          schema:
+            description: 预览的语言;省略时是默认语言
+            enum:
+              - zh-CN
+              - zh-TW
+              - en-US
+              - ja-JP
+              - ru-RU
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorefrontPreviewOutputBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 门面预览数据
+      tags:
+        - admin-config
+  /api/admin/storefront/publications:
+    get:
+      description: 这个范围最近 10 次经门面草稿的发布:版本、发布的人、时间与改动的门面键数。需要该范围的 config:write 权限。
+      operationId: listStorefrontPublications
+      parameters:
+        - description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+          explode: false
+          in: query
+          name: scope
+          schema:
+            default: global:*
+            description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+            maxLength: 320
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorefrontPublicationsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 门面发布历史
+      tags:
+        - admin-config
+  /api/admin/storefront/publications/{version}/restore:
+    post:
+      description: 把发布版本 version 时这个范围的门面取值载入草稿(当时没有显式取值的键写成清除),不发布。已有打开的草稿时需要 overwrite=true,否则 409。If-Match 给出时与保存一样比较版本:草稿已经不是这个版本(别人刚保存、发布或放弃)时 409(params.currentVersion 是当前版本)。版本不存在时 404。需要该范围的 config:write 权限。
+      operationId: restoreStorefrontPublication
+      parameters:
+        - description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+          explode: false
+          in: query
+          name: scope
+          schema:
+            default: global:*
+            description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+            maxLength: 320
+            type: string
+        - description: 要恢复的发布版本
+          in: path
+          name: version
+          required: true
+          schema:
+            description: 要恢复的发布版本
+            format: int64
+            minimum: 1
+            type: integer
+        - description: 已有打开的草稿时覆盖它;不给时有草稿返回 409
+          explode: false
+          in: query
+          name: overwrite
+          schema:
+            description: 已有打开的草稿时覆盖它;不给时有草稿返回 409
+            type: boolean
+        - description: 调用方看到的草稿版本;给出时只覆盖这个版本的草稿
+          in: header
+          name: If-Match
+          schema:
+            description: 调用方看到的草稿版本;给出时只覆盖这个版本的草稿
+            maxLength: 80
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorefrontDraftView"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 把一次门面发布载入草稿
+      tags:
+        - admin-config
+  /api/admin/storefront/publish:
+    post:
+      description: 把这个范围的门面草稿发布出去(经配置发布服务,同一事务写发布审计),返回新的发布版本与改动的键;访客约 1 分钟内看到。If-Match 给出时必须是草稿的版本:不符,或草稿已经发布、放弃时 409。草稿没有改动时 422;没有给出版本且没有草稿时 404。需要该范围的 config:write 权限。
+      operationId: publishStorefrontDraft
+      parameters:
+        - description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+          explode: false
+          in: query
+          name: scope
+          schema:
+            default: global:*
+            description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
+            maxLength: 320
+            type: string
+        - description: 调用方看到的草稿版本;给出时必须与草稿一致
+          in: header
+          name: If-Match
+          schema:
+            description: 调用方看到的草稿版本;给出时必须与草稿一致
+            maxLength: 80
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorefrontPublishView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 发布门面草稿
       tags:
         - admin-config
   /api/admin/system-config:
@@ -90678,7 +92319,7 @@ paths:
       tags:
         - admin-users
     post:
-      description: 经 outbox invite_member 异步创建组织邀请，并在同一请求事务写 reservation、审计与邀请邮件。需要 member:invite 权限(system scope)。
+      description: 经 outbox invite_member 异步创建组织邀请，并在同一请求事务写 reservation、审计与邀请邮件。收不到邮件的地址返回 422。同一组织的邀请写入仍然冲突时 503(Retry-After),稍后用同一个 Idempotency-Key 重试。需要 member:invite 权限(system scope)。
       operationId: createAdminUserInvitation
       parameters:
         - description: 本次邀请创建的幂等键
@@ -91266,7 +92907,7 @@ paths:
         - admin-profiling
   /api/admin/whoami:
     get:
-      description: 返回当前已认证用户的身份脱敏视图(org / user / role 等);不回 token / secret / 内部 id。需要已认证(用户会话 cookie / CLI 会话 / 管理 API token 任一)。
+      description: 返回当前平台管理员的身份脱敏视图(org / user / role 等);不回 token / secret / 内部 id。仅限平台管理员(identity:read, system scope);普通成员与非平台管理员应使用 GET /api/account/whoami 或 GET /api/account/me。
       operationId: getWhoami
       responses:
         "200":
@@ -91286,9 +92927,9 @@ paths:
         - bearerUserSession: []
         - managementBearer: []
         - apiKeySession: []
-      summary: 查看当前已认证身份
+      summary: 查看当前平台管理员身份
       tags:
-        - identity
+        - admin-identity
   /api/auth/api-key-session:
     post:
       operationId: createAPIKeySession
@@ -93379,8 +95020,94 @@ paths:
         - system
   /api/public/catalog/models:
     get:
-      description: 匿名端点：按站点设置配置的默认组织投影模型目录；未配置时依次使用系统默认组织、平台目录。site.models_page_enabled 关闭或配置不可用时返回 404。响应形状与登录态目录一致：列表只带列表、筛选与卡片用到的字段，打开模型时由 GET /api/public/catalog/models/{modelId} 读取详情。
+      description: 匿名端点：按站点设置配置的默认组织投影模型目录；未配置时依次使用系统默认组织、平台目录。site.models_page_enabled 关闭或配置不可用时返回 404。响应形状与登录态目录一致：列表只带列表、筛选与卡片用到的字段，打开模型时由 GET /api/public/catalog/models/{modelId} 读取详情。带列表参数(q、vendor、groupId、capability、endpoint、format、recommended、sort、cursor、limit)时与登录态目录同样在服务端筛选、排序与翻页，第一页带 total 与 facets,每个模型带新成员的 memberPrice(按公开组织新建密钥的默认值能路由到的分组);不带时返回原来的全量。
       operationId: listPublicCatalogModels
+      parameters:
+        - description: 按模型名、显示名、厂商或模型族搜索(不区分大小写)
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: 按模型名、显示名、厂商或模型族搜索(不区分大小写)
+            maxLength: 160
+            type: string
+        - description: 厂商(meta.vendor),逗号分隔多个，命中任一个
+          explode: false
+          in: query
+          name: vendor
+          schema:
+            description: 厂商(meta.vendor),逗号分隔多个，命中任一个
+            maxLength: 2000
+            type: string
+        - description: 可用分组 ID,逗号分隔多个，模型的可用分组命中任一个
+          explode: false
+          in: query
+          name: groupId
+          schema:
+            description: 可用分组 ID,逗号分隔多个，模型的可用分组命中任一个
+            maxLength: 8000
+            type: string
+        - description: 能力，逗号分隔多个，模型必须全部具备:vision、function_calling、reasoning、prompt_caching
+          explode: false
+          in: query
+          name: capability
+          schema:
+            description: 能力，逗号分隔多个，模型必须全部具备:vision、function_calling、reasoning、prompt_caching
+            maxLength: 200
+            type: string
+        - description: 入口格式(物理 SDK Endpoint Catalog 端点 ID),逗号分隔多个，模型可用的入口格式命中任一个
+          explode: false
+          in: query
+          name: endpoint
+          schema:
+            description: 入口格式(物理 SDK Endpoint Catalog 端点 ID),逗号分隔多个，模型可用的入口格式命中任一个
+            maxLength: 2000
+            type: string
+        - description: 接入协议，逗号分隔多个，模型可用的入口格式里有任一个:chat_completions、anthropic_messages、responses、gemini_generate_content
+          explode: false
+          in: query
+          name: format
+          schema:
+            description: 接入协议，逗号分隔多个，模型可用的入口格式里有任一个:chat_completions、anthropic_messages、responses、gemini_generate_content
+            maxLength: 200
+            type: string
+        - description: 只返回推荐模型(最多 5 个，按推荐排序;没有用量数据时按发布时间从新到旧;成员的默认密钥调不到的模型不返回)
+          explode: false
+          in: query
+          name: recommended
+          schema:
+            description: 只返回推荐模型(最多 5 个，按推荐排序;没有用量数据时按发布时间从新到旧;成员的默认密钥调不到的模型不返回)
+            type: boolean
+        - description: 排序;缺省 recommended_asc(推荐的在前，其余按发布时间从新到旧)
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: 排序;缺省 recommended_asc(推荐的在前，其余按发布时间从新到旧)
+            enum:
+              - recommended_asc
+              - releasedAt_desc
+              - releasedAt_asc
+              - name_asc
+              - name_desc
+            type: string
+        - description: 上一页返回的 nextCursor 或 prevCursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: 上一页返回的 nextCursor 或 prevCursor
+            type: string
+        - description: 每页条数;省略时返回全部
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: 每页条数;省略时返回全部
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
       responses:
         "200":
           content:
@@ -93394,6 +95121,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/CchpErrorModel"
           description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Unprocessable Entity
         "429":
           content:
             application/problem+json:
@@ -93418,7 +95151,7 @@ paths:
         - branding-public
   /api/public/catalog/models/{modelId}:
     get:
-      description: 匿名端点：与登录态模型详情同形状，数据按站点设置配置的默认组织投影。目录关闭、配置不可用或模型不存在时返回 404。
+      description: 匿名端点：与登录态模型详情同形状，数据按站点设置配置的默认组织投影，memberPrice 是新成员按公开组织新建密钥的默认值调这个模型的倍率范围。目录关闭、配置不可用或模型不存在时返回 404。
       operationId: getPublicCatalogModel
       parameters:
         - description: 模型目录项 ID
@@ -93640,6 +95373,118 @@ paths:
       summary: 未登录模型性能历史(首字时间、输出速度与成功率;模型整体与按分组)
       tags:
         - branding-public
+  /api/public/referral/{slug}:
+    get:
+      description: 匿名端点:注册页按推广码显示被邀请人能得到的奖励。码不存在、推广或推广链接关闭、码所属组织停用时都是 valid=false,不区分原因。每个 IP 每分钟最多 30 次。
+      operationId: getPublicReferral
+      parameters:
+        - description: 推广码(/r/<slug> 里的后缀)
+          in: path
+          name: slug
+          required: true
+          schema:
+            description: 推广码(/r/<slug> 里的后缀)
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicReferralOutputBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Service Unavailable
+      security: []
+      summary: 推广码的被邀请人奖励
+      tags:
+        - branding-public
+  /api/public/storefront:
+    get:
+      description: "匿名端点,按访问的域名落到的组织求值:白标域名的组织用它自己的设置与数据,其余域名用全局的公开组织;没有白标域名的组织取不到。推荐模型是运营者挑的(只显示访客看得到的,不补位),没挑时与模型目录 recommended=true 同一份(最多 5 个),每个模型带官方基础价与新成员按默认密钥设置的生效倍率范围;可用率取状态页的 24 小时数据。预付费时给出付款方式的类型、起充与受众为全体的在售套餐;后付费时价格、付款、起充与套餐都为空。公开模型页关闭时 models 为 null,状态页关闭时 availability 为 null。没有成员数、请求量等经营数字。响应可以被 CDN 缓存 60 秒(Vary: Host)。"
+      operationId: getPublicStorefront
+      parameters:
+        - description: 访客的语言;省略时是站点默认语言
+          explode: false
+          in: query
+          name: locale
+          schema:
+            description: 访客的语言;省略时是站点默认语言
+            enum:
+              - zh-CN
+              - zh-TW
+              - en-US
+              - ja-JP
+              - ru-RU
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicStorefrontBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Vary:
+              schema:
+                type: string
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Service Unavailable
+      security: []
+      summary: 门面的公开汇总(推荐模型与新成员价、近 24 小时可用率、注册方式、付款方式、起充与套餐)
+      tags:
+        - branding-public
   /api/rum:
     post:
       description: 浏览器在页面隐藏时 navigator.sendBeacon 的 LCP、INP、CLS、FCP、TTFB。匿名可达;控制台文档的上报要求已登录。
@@ -93663,63 +95508,9 @@ paths:
       summary: 上报现场性能数据(web-vitals)
       tags:
         - web-vitals
-  /api/security/cap/challenge:
-    post:
-      description: cap-widget / 前端 solver 用 challengeId 换取一次性 Cap 题目集 {token,c,s,d}(每 IP 每窗口限流)。公开端点。
-      operationId: createCapChallenge
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateCapChallengeInputBody"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CapChallengeOutputBody"
-          description: OK
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/CchpErrorModel"
-          description: Error
-      security: []
-      summary: 签发 Cap PoW 题目集
-      tags:
-        - security-challenge
-  /api/security/cap/redeem:
-    post:
-      description: 校验 PoW solutions,通过后签发一次性 redeem token(供 verify 换发 proof)。题目 token 无论成败一次性消费。公开端点。
-      operationId: redeemCapChallenge
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RedeemCapChallengeInputBody"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CapRedeemOutputBody"
-          description: OK
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/CchpErrorModel"
-          description: Error
-      security: []
-      summary: 提交 Cap PoW 解并换取 redeem token
-      tags:
-        - security-challenge
   /api/security/challenges:
     post:
-      description: 前端收到 428 challenge-required 后创建挑战计划(Cap PoW / 云 CAPTCHA)。公开端点(登录前验证,anonymous 可达)。
+      description: 前端收到 428 challenge-required 后按当前请求域名的人机验证配置创建挑战计划(独立 Cap 服务 capd / 云 CAPTCHA)。公开端点(登录前验证,anonymous 可达)。
       operationId: createSecurityChallenge
       requestBody:
         content:
@@ -93746,7 +95537,7 @@ paths:
         - security-challenge
   /api/security/challenges/{challengeId}/verify:
     post:
-      description: 提交 Cap redeem token / 云 CAPTCHA token 换发一次性、绑 action、短 TTL 的签名 proof。公开端点。
+      description: 提交独立 Cap 服务(capd)或云 CAPTCHA token,经服务端 siteverify 校验后换发一次性、绑 action 与 host 的短 TTL 签名 proof。公开端点。
       operationId: verifySecurityChallenge
       parameters:
         - description: 挑战 ID

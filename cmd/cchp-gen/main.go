@@ -644,6 +644,9 @@ func requestBody(node map[string]any) *catalog.Body {
 	switch {
 	case ct == "application/json" || strings.HasSuffix(ct, "+json"):
 		b.Kind = "json"
+		if mp, ok := content["multipart/form-data"].(map[string]any); ok {
+			b.MultipartPayloadField = multipartPayloadField(mp)
+		}
 	case ct == "multipart/form-data":
 		b.Kind = "multipart"
 		media, _ := content[ct].(map[string]any)
@@ -661,6 +664,31 @@ func requestBody(node map[string]any) *catalog.Body {
 		b.Kind = "binary"
 	}
 	return b
+}
+
+// multipartPayloadField detects a multipart/form-data companion schema that
+// carries a JSON text payload field (such as "payload") alongside dynamic
+// binary file parts declared via additionalProperties.
+func multipartPayloadField(media map[string]any) string {
+	schema, _ := media["schema"].(map[string]any)
+	addl, _ := schema["additionalProperties"].(map[string]any)
+	if str(addl["format"]) != "binary" {
+		return ""
+	}
+	props, _ := schema["properties"].(map[string]any)
+	for _, req := range strs(schema["required"]) {
+		prop, _ := props[req].(map[string]any)
+		if str(prop["type"]) == "string" && str(prop["format"]) != "binary" {
+			return req
+		}
+	}
+	for _, name := range sortedKeys(props) {
+		prop, _ := props[name].(map[string]any)
+		if str(prop["type"]) == "string" && str(prop["format"]) != "binary" {
+			return name
+		}
+	}
+	return ""
 }
 
 // responseInfo classifies an operation's success response. A response whose
@@ -720,18 +748,18 @@ func (g *generator) operationSchemas(node map[string]any) (json.RawMessage, json
 	var body, resp json.RawMessage
 	if rb, ok := node["requestBody"].(map[string]any); ok {
 		content, _ := rb["content"].(map[string]any)
-		for _, ct := range sortedKeys(content) {
-			if ct != "application/json" && ct != "multipart/form-data" {
-				continue
+		var schema map[string]any
+		if media, ok := content["application/json"].(map[string]any); ok {
+			schema, _ = media["schema"].(map[string]any)
+		} else if media, ok := content["multipart/form-data"].(map[string]any); ok {
+			schema, _ = media["schema"].(map[string]any)
+		}
+		if schema != nil {
+			data, err := g.bundle(schema)
+			if err != nil {
+				errs = append(errs, err.Error())
 			}
-			media, _ := content[ct].(map[string]any)
-			if schema, ok := media["schema"].(map[string]any); ok {
-				data, err := g.bundle(schema)
-				if err != nil {
-					errs = append(errs, err.Error())
-				}
-				body = data
-			}
+			body = data
 		}
 	}
 	// Every JSON success response; several of them become one oneOf schema.
@@ -1029,6 +1057,10 @@ func slimSchema(v any) map[string]any {
 func slimRequestBody(rb map[string]any) map[string]any {
 	content, _ := rb["content"].(map[string]any)
 	out := map[string]any{}
+	if _, hasJSON := content["application/json"]; hasJSON {
+		out["application/json"] = map[string]any{"schema": map[string]any{}}
+		return map[string]any{"required": truthy(rb["required"]), "content": out}
+	}
 	for _, ct := range sortedKeys(content) {
 		media, _ := content[ct].(map[string]any)
 		switch ct {
