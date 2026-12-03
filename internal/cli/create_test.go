@@ -115,7 +115,7 @@ func TestCreateWorkflow(t *testing.T) {
 		case "/api/account/tasks/task-1/files/file-1/download":
 			w.Header().Set("Content-Type", "image/png")
 			fmt.Fprint(w, "\x89PNG\x00\xff")
-		case "/api/admin/whoami":
+		case "/api/account/whoami":
 			fmt.Fprint(w, `{"organization_id":"org-1"}`)
 		case "/api/account/me":
 			fmt.Fprint(w, `{}`)
@@ -301,11 +301,43 @@ func TestCreateWorkflow(t *testing.T) {
 		t.Fatalf("%d polls, want 2", polls)
 	}
 
-	// 10. Short-lived token issuance.
+	// 10. Short-lived token issuance uses /api/account/whoami via Runner.Identity.
 	secret := filepath.Join(dir, "key.json")
 	tokenOut := run(true, "token", "--model", "paint", "--allow-write", "--confirm", "createLLMToken", "--secret-out", secret)
 	b, err := os.ReadFile(secret)
 	if err != nil || !bytes.Contains(b, []byte("test-secret-value")) || strings.Contains(tokenOut, "test-secret-value") {
 		t.Fatalf("secret export failed: %v", err)
+	}
+}
+
+func TestWhoamiCommandFallsBackToLegacyAdminEndpoint(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CCHP_CONFIG_DIR", filepath.Join(dir, "config"))
+	t.Setenv("CCHP_CACHE_DIR", filepath.Join(dir, "cache"))
+	t.Setenv("CCHP_TOKEN_FILE", "")
+	t.Setenv("CCHP_TOKEN", "cch_auth_live_TESTPREFIX_secretpart123")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/account/whoami":
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"title":"Not Found","status":404}`)
+		case "/api/admin/whoami":
+			fmt.Fprint(w, `{"organization_id":"org-old","org_role":"owner"}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("CCHP_BASE_URL", srv.URL)
+
+	var out, stderr bytes.Buffer
+	code := Run([]string{"whoami", "--json"}, IO{Out: &out, Err: &stderr, In: strings.NewReader("")}, BuildInfo{})
+	if code != 0 {
+		t.Fatalf("whoami exit %d stdout=%s stderr=%s", code, out.String(), stderr.String())
+	}
+	if !strings.Contains(out.String(), `"operation":"getWhoami"`) || !strings.Contains(out.String(), `"organization_id":"org-old"`) {
+		t.Fatalf("unexpected whoami output: %s", out.String())
 	}
 }

@@ -135,12 +135,19 @@ func (r *Runner) Identity(ctx context.Context) (*auth.Identity, error) {
 	return id, nil
 }
 
-// Whoami asks the server who the credential belongs to: getWhoami for the
-// token and its organization, getMe for the person's email and name.
+// Whoami asks the server who the credential belongs to: getAccountWhoami for
+// the token and its organization (falling back to getWhoami on older servers
+// that predate /api/account/whoami), and getMe for the person's email and name.
 func (r *Runner) Whoami(ctx context.Context, cred *auth.Credential) (*auth.Identity, error) {
 	var id auth.Identity
-	if err := r.readJSON(ctx, cred, "getWhoami", &id); err != nil {
-		return nil, err
+	if err := r.readJSON(ctx, cred, "getAccountWhoami", &id); err != nil {
+		if f, ok := errors.AsType[*contract.Failure](err); ok && f.Status == http.StatusNotFound {
+			if err2 := r.readJSON(ctx, cred, "getWhoami", &id); err2 != nil {
+				return nil, err2
+			}
+		} else {
+			return nil, err
+		}
 	}
 	var me struct {
 		User struct {

@@ -207,7 +207,7 @@ func TestLoginStatusWhoami(t *testing.T) {
 	}
 	r = s.run(t, "", "whoami")
 	expectOK(t, r)
-	if r.res.Operation != "getWhoami" || r.res.Status != 200 || r.res.RequestID == "" {
+	if (r.res.Operation != "getAccountWhoami" && r.res.Operation != "getWhoami") || r.res.Status != 200 || r.res.RequestID == "" {
 		t.Fatalf("whoami %+v", r.res)
 	}
 	// A wrong token is rejected and nothing is saved.
