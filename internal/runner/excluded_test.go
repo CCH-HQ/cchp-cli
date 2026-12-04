@@ -60,3 +60,16 @@ func TestImagePreprocessTestIsNotSentYet(t *testing.T) {
 		t.Fatalf("kind %s exit %d message %q", f.Err.Kind, f.Exit, f.Err.Message)
 	}
 }
+
+func TestBrowserSignInAndSelfRotationAreUnavailableToManagementTokens(t *testing.T) {
+	for _, id := range []string{"getFederationSignInOptions", "rotateLLMToken"} {
+		f := runOffline(t, id)
+		if f.Err.Kind != contract.KindBrowserOnly || f.Exit != contract.ExitBrowser {
+			t.Errorf("%s: kind %s exit %d", id, f.Err.Kind, f.Exit)
+		}
+	}
+	member := mustOp(t, "rotateMemberLLMKey")
+	if member.Status != catalog.StatusAvailable || member.Policy.Risk != catalog.RiskDestructive || !member.Policy.SecretOutput() {
+		t.Errorf("member rotation: status %s policy %+v", member.Status, member.Policy)
+	}
+}

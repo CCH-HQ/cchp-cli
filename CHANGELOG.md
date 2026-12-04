@@ -1,5 +1,27 @@
 # Changelog
 
+## [v0.2.5] - 2026-12-04
+
+### Changed
+
+- Updated the embedded control-plane API to CCHP v1.0.18. LLM key create
+  and update commands accept `allowedIPs`, `deniedIPs`, `deniedModels`, and
+  `deniedModelPatterns` for both personal and member keys. An empty list
+  clears that setting on update.
+- Sign-in connector commands support the provider email trust and local
+  verification settings. You can create a disabled social connector before
+  entering its client credentials.
+- Updated the request override schemas for image detail and the storefront
+  schemas for the removal of `site.source_url`.
+
+### Removed
+
+- Removed `cchp llm-tokens rotate` from the runnable commands. Rotate
+  your own LLM key in the browser after signing in again. Scripts using
+  the former command receive a usage error with that guidance.
+  Administrators with the rotation permission can rotate **another**
+  member's key with `cchp llm-tokens rotate-member-key`.
+
 ## [v0.2.4] - 2026-12-03
 
 ### Changed

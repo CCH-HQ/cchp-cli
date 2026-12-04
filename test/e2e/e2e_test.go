@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -727,6 +728,35 @@ func setChallengeMode(t *testing.T, s *session, mode string) {
 
 func TestHumanVerificationIsReportedPlainly(t *testing.T) {
 	s := newSession(t)
+	target, err := url.Parse(baseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host := target.Hostname(); host != "localhost" && !net.ParseIP(host).IsLoopback() {
+		t.Fatal("human verification fixture requires a loopback server")
+	}
+	// The refusal happens before a token is submitted to the verifier. These
+	// fixture values activate policy for this host without any provider calls.
+	body, err := json.Marshal(map[string]any{
+		"host": target.Host,
+		"humanVerification": map[string]string{
+			"provider": "turnstile", "siteKey": "e2e-placeholder-site", "secret": "e2e-placeholder-secret",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := s.run(t, string(body), "api", "createDomainBinding", "--body-file", "-", "--allow-write")
+	expectOK(t, binding)
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(binding.res.Data, &created); err != nil || created.ID == "" {
+		t.Fatalf("decode test domain binding: %v", err)
+	}
+	t.Cleanup(func() {
+		expectOK(t, s.run(t, "", "api", "deleteDomainBinding", "--binding-id", created.ID, "--allow-write", "--confirm", "deleteDomainBinding"))
+	})
 	setChallengeMode(t, s, "enforce")
 	defer setChallengeMode(t, s, "off")
 	secret := filepath.Join(t.TempDir(), "s.json")

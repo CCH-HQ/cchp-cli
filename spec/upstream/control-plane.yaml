@@ -261,17 +261,37 @@ components:
       properties:
         connector_id:
           type: string
+        connector_name:
+          type: string
         created_at:
           format: date-time
           type: string
         email:
+          deprecated: true
+          description: 兼容旧客户端，始终为空字符串。
           type: string
         id:
           type: string
         issuer:
+          deprecated: true
+          description: 兼容旧客户端，始终为空字符串。
+          type: string
+        kind:
+          enum:
+            - oauth
+            - sso
           type: string
         last_authenticated_at:
           format: date-time
+          type: string
+        platform:
+          enum:
+            - github
+            - google
+            - linuxdo
+            - custom
+            - oidc
+            - saml
           type: string
       required:
         - id
@@ -651,6 +671,7 @@ components:
             - service_tier
             - reasoning
             - max_output_tokens
+            - image_detail
             - upstream.header
             - upstream.body
             - upstream.path
@@ -5302,6 +5323,10 @@ components:
           items:
             $ref: "#/components/schemas/GatewayHeldField"
           type: array
+        imageDetails:
+          items:
+            type: string
+          type: array
         limits:
           $ref: "#/components/schemas/Limits"
         maxOutputFormats:
@@ -5361,6 +5386,7 @@ components:
         - presets
         - serviceTiers
         - reasoningEfforts
+        - imageDetails
         - vendorProfiles
         - serviceTierFormats
         - reasoningFormats
@@ -6112,6 +6138,7 @@ components:
             - service_tier
             - reasoning
             - max_output_tokens
+            - image_detail
             - path
             - query
           type: string
@@ -10780,6 +10807,9 @@ components:
             - OIDC
             - SAML
           type: string
+        requireEmailBinding:
+          description: 首次注册时必须验证本地邮箱。
+          type: boolean
         scope:
           maxLength: 512
           type: string
@@ -11149,14 +11179,15 @@ components:
           maxLength: 2048
           type: string
         clientId:
+          description: 与 clientSecret 同时填写，或同时留空以先取得回调地址。
           maxLength: 256
-          minLength: 1
           type: string
         clientSecret:
+          description: 与 clientId 同时填写，或同时留空以先取得回调地址。
           maxLength: 512
-          minLength: 1
           type: string
         enabled:
+          description: 仅在 clientId 与 clientSecret 都已配置时可启用。
           type: boolean
         issuer:
           maxLength: 2048
@@ -11183,20 +11214,24 @@ components:
             type: string
           maxProperties: 5
           type: object
+        requireEmailBinding:
+          description: 首次注册时必须验证本地邮箱。
+          type: boolean
         scopes:
           maxLength: 512
           type: string
         tokenEndpoint:
           maxLength: 2048
           type: string
+        trustEmail:
+          description: 提供商省略验证标记时信任其返回的邮箱。创建时默认开启。
+          type: boolean
         userInfoEndpoint:
           maxLength: 2048
           type: string
       required:
         - platform
         - name
-        - clientId
-        - clientSecret
       type: object
     CreateTeamInputBody:
       additionalProperties: false
@@ -15017,6 +15052,70 @@ components:
           type: string
       required:
         - organization_id
+      type: object
+    FederationSignInOption:
+      additionalProperties: false
+      properties:
+        connectorId:
+          type: string
+        kind:
+          enum:
+            - oauth
+            - sso
+          type: string
+        logo:
+          type: string
+        logoDark:
+          type: string
+        name:
+          type: string
+        organizationId:
+          type: string
+        platform:
+          type: string
+      required:
+        - kind
+        - connectorId
+        - name
+        - platform
+      type: object
+    FederationSignInOptionsInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/FederationSignInOptionsInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        email:
+          format: email
+          maxLength: 254
+          minLength: 1
+          type: string
+        orgSlug:
+          maxLength: 128
+          type: string
+      required:
+        - email
+      type: object
+    FederationSignInOptionsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/FederationSignInOptionsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        options:
+          items:
+            $ref: "#/components/schemas/FederationSignInOption"
+          type: array
+      required:
+        - options
       type: object
     FederationStartInputBody:
       additionalProperties: false
@@ -22311,6 +22410,11 @@ components:
           format: uri
           readOnly: true
           type: string
+        allowedIPs:
+          description: 允许的 IPv4 / IPv6 地址或 CIDR；空数组表示不限来源；命中拒绝名单时优先拒绝
+          items:
+            type: string
+          type: array
         allowedModelPatterns:
           description: 模型白名单正则(RE2 原文,运行时按 ^(?:pattern)$ 全匹配;与 allowedModels 取并集)
           items:
@@ -22329,6 +22433,21 @@ components:
         browserLoginEnabled:
           description: 允许用该 token 在登录页进入只读控制台(查看自己的请求记录、用量与限额);省略 = 不允许
           type: boolean
+        deniedIPs:
+          description: 拒绝的 IPv4 / IPv6 地址或 CIDR；命中拒绝名单时优先拒绝
+          items:
+            type: string
+          type: array
+        deniedModelPatterns:
+          description: 拒绝模型的 RE2 正则，按完整模型名匹配；命中拒绝名单时优先拒绝
+          items:
+            type: string
+          type: array
+        deniedModels:
+          description: 拒绝的模型名称；命中拒绝名单时优先拒绝
+          items:
+            type: string
+          type: array
         expiresAt:
           description: 到期时间(RFC3339,必须晚于当前时间;省略 = 永不过期)
           format: date-time
@@ -22454,6 +22573,11 @@ components:
           format: uri
           readOnly: true
           type: string
+        allowedIPs:
+          description: 允许的 IPv4 / IPv6 地址或 CIDR；空数组表示不限来源；空数组清空；省略不改动
+          items:
+            type: string
+          type: array
         allowedModelPatterns:
           description: 模型白名单正则(RE2 原文,运行时全匹配;空数组=清空;省略=不改动)
           items:
@@ -22472,6 +22596,21 @@ components:
         browserLoginEnabled:
           description: 允许用该 token 在登录页进入只读控制台;关闭后已登录的只读会话在下一次请求失效;省略 = 不改动
           type: boolean
+        deniedIPs:
+          description: 拒绝的 IPv4 / IPv6 地址或 CIDR；空数组清空；省略不改动
+          items:
+            type: string
+          type: array
+        deniedModelPatterns:
+          description: 拒绝模型的 RE2 正则，按完整模型名匹配；空数组清空；省略不改动
+          items:
+            type: string
+          type: array
+        deniedModels:
+          description: 拒绝的模型名称；空数组清空；省略不改动
+          items:
+            type: string
+          type: array
         expiresAt:
           description: 到期时间(RFC3339,必须晚于当前时间;null = 永不过期;省略 = 不改动)
           format: date-time
@@ -22650,6 +22789,11 @@ components:
     LlmTokenView:
       additionalProperties: false
       properties:
+        allowedIPs:
+          description: 允许的 IPv4 / IPv6 地址或 CIDR；空数组表示不限来源
+          items:
+            type: string
+          type: array
         allowedModelPatterns:
           description: 模型白名单正则(RE2 原文,运行时按 ^(?:pattern)$ 全匹配;与 allowedModels 取并集)
           items:
@@ -22677,6 +22821,21 @@ components:
             - native
             - cc_hub
           type: string
+        deniedIPs:
+          description: 拒绝的 IPv4 / IPv6 地址或 CIDR
+          items:
+            type: string
+          type: array
+        deniedModelPatterns:
+          description: 拒绝模型的 RE2 正则，按完整模型名匹配
+          items:
+            type: string
+          type: array
+        deniedModels:
+          description: 拒绝的模型名称
+          items:
+            type: string
+          type: array
         disabledByAdmin:
           description: 已停用且停用人不是所有者(管理员停用);所有者不能自行重新启用
           type: boolean
@@ -22773,6 +22932,10 @@ components:
         - routeIntentMaxPpm
         - allowedModels
         - allowedModelPatterns
+        - deniedModels
+        - deniedModelPatterns
+        - allowedIPs
+        - deniedIPs
         - privacyFilterUpstreamEnabled
         - privacyFilterUpstreamLocked
         - privacyFilterUpstreamLockedByPlatform
@@ -23936,6 +24099,11 @@ components:
           format: uri
           readOnly: true
           type: string
+        allowedIPs:
+          description: 允许的 IPv4 / IPv6 地址或 CIDR；空数组表示不限来源
+          items:
+            type: string
+          type: array
         allowedModelPatterns:
           description: 模型白名单正则(RE2 原文,运行时按 ^(?:pattern)$ 全匹配;与 allowedModels 取并集)
           items:
@@ -23964,6 +24132,21 @@ components:
             - native
             - cc_hub
           type: string
+        deniedIPs:
+          description: 拒绝的 IPv4 / IPv6 地址或 CIDR
+          items:
+            type: string
+          type: array
+        deniedModelPatterns:
+          description: 拒绝模型的 RE2 正则，按完整模型名匹配
+          items:
+            type: string
+          type: array
+        deniedModels:
+          description: 拒绝的模型名称
+          items:
+            type: string
+          type: array
         disabledAt:
           description: 停用时间(RFC3339;未停用时省略)
           format: date-time
@@ -24065,6 +24248,10 @@ components:
         - routeIntentMaxPpm
         - allowedModels
         - allowedModelPatterns
+        - deniedModels
+        - deniedModelPatterns
+        - allowedIPs
+        - deniedIPs
         - privacyFilterUpstreamEnabled
         - privacyFilterUpstreamLocked
         - privacyFilterUpstreamLockedByPlatform
@@ -37454,6 +37641,10 @@ components:
     PublicSiteConfig:
       additionalProperties: false
       properties:
+        allowEmailRegistration:
+          type: boolean
+        allowFederatedRegistration:
+          type: boolean
         allowRegistration:
           type: boolean
         announcement:
@@ -37514,10 +37705,12 @@ components:
           items:
             type: string
           type: array
+        registrationMethods:
+          items:
+            type: string
+          type: array
         searchIndexing:
           type: boolean
-        sourceUrl:
-          type: string
         statusPageEnabled:
           type: boolean
         systemName:
@@ -37531,6 +37724,9 @@ components:
       required:
         - systemName
         - defaultLocale
+        - registrationMethods
+        - allowEmailRegistration
+        - allowFederatedRegistration
         - allowRegistration
         - mailConfigured
         - emailCodeSignUp
@@ -37549,7 +37745,6 @@ components:
         - locale
         - brand
         - contacts
-        - sourceUrl
         - publicLocales
         - searchIndexing
       type: object
@@ -43535,6 +43730,12 @@ components:
           maxLength: 254
           minLength: 1
           type: string
+        federation_kind:
+          description: 仅 sign_up：用同一浏览器中待验证邮箱的 OAuth 或 SSO 流程请求验证码
+          enum:
+            - oauth
+            - sso
+          type: string
         invitation_token:
           description: 邀请邮件里的邀请凭据;注册关闭时须是发给这个邮箱、仍待接受且未过期的邀请
           maxLength: 64
@@ -44706,6 +44907,9 @@ components:
           additionalProperties:
             type: string
           type: object
+        requireEmailBinding:
+          description: 首次注册时必须验证本地邮箱。
+          type: boolean
         scopeKey:
           type: string
         scopes:
@@ -44719,6 +44923,9 @@ components:
           type: string
         tokenEndpoint:
           type: string
+        trustEmail:
+          description: 提供商省略邮箱验证标记时信任其返回的邮箱。提供商明确标记未验证时仍需验证。
+          type: boolean
         updatedAt:
           format: date-time
           type: string
@@ -44741,6 +44948,8 @@ components:
         - profileMap
         - callbackUri
         - enabled
+        - requireEmailBinding
+        - trustEmail
         - scopeKey
         - hasScopeOverride
         - status
@@ -45021,6 +45230,9 @@ components:
             - OIDC
             - SAML
           type: string
+        requireEmailBinding:
+          description: 首次注册时必须验证本地邮箱。
+          type: boolean
         scope:
           type: string
         spEntityId:
@@ -45060,6 +45272,7 @@ components:
         - status
         - createdAt
         - updatedAt
+        - requireEmailBinding
       type: object
     StartProfilingCaptureInputBody:
       additionalProperties: false
@@ -45643,11 +45856,6 @@ components:
         site.search_indexing:
           type:
             - boolean
-            - "null"
-        site.source_url:
-          maxLength: 2048
-          type:
-            - string
             - "null"
         site.terms_content:
           additionalProperties: false
@@ -49635,6 +49843,9 @@ components:
         nameAttribute:
           maxLength: 512
           type: string
+        requireEmailBinding:
+          description: 首次注册时必须验证本地邮箱。
+          type: boolean
         scope:
           maxLength: 512
           type: string
@@ -49777,12 +49988,18 @@ components:
             type: string
           maxProperties: 5
           type: object
+        requireEmailBinding:
+          description: 首次注册时必须验证本地邮箱。
+          type: boolean
         scopes:
           maxLength: 512
           type: string
         tokenEndpoint:
           maxLength: 2048
           type: string
+        trustEmail:
+          description: 提供商省略验证标记时信任其返回的邮箱。更新时省略则保留当前设置。
+          type: boolean
         userInfoEndpoint:
           maxLength: 2048
           type: string
@@ -64682,7 +64899,7 @@ paths:
       tags:
         - llm-tokens
     patch:
-      description: 更新 LLM token 的名称、到期时间、路由设置(pinned 分组白名单 / intent 价格意向区间)、模型白名单、隐私过滤与浏览器登录;凭据本体不可变。名称规则与创建相同(去掉首尾空白后 1–128 个字符,不含换行等控制字符);已吊销的 token 不能修改名称与到期时间(409)。同 tx 强审计留 before/after(含改名前后的名称)与改动的字段。只能更新调用方本人的 token,他人 token 返回 404。需要 llm_token:update 权限或 token@self:write(org scope)。
+      description: 更新 LLM token 的名称、到期时间、路由设置(pinned 分组白名单 / intent 价格意向区间)、模型与 IP 访问名单、隐私过滤与浏览器登录;凭据本体不可变。名称规则与创建相同(去掉首尾空白后 1–128 个字符,不含换行等控制字符);已吊销的 token 不能修改名称与到期时间(409)。同 tx 强审计留 before/after(含改名前后的名称)与改动的字段。只能更新调用方本人的 token,他人 token 返回 404。需要 llm_token:update 权限或 token@self:write(org scope)。
       operationId: updateLLMToken
       parameters:
         - description: 组织 ID
@@ -66228,7 +66445,7 @@ paths:
       tags:
         - tokens
     post:
-      description: 为本组织成员签发一把 LLM key,字段与「密钥管理」的 createLLMToken 相同(名称、路由策略、模型白名单、隐私过滤、到期时间、浏览器登录与限额)。响应返回一次明文;同一 Idempotency-Key 重放不再返回明文。limits 非空时另需 quota_policy:write,且调用方能设置该成员的 user 限额(与 createQuotaPolicy 的 user_key 设置者规则相同,否则 403)。同事务写 llm_key.create 审计(含成员)。目标规则同 listMemberLLMKeys。需要 member_llm_key:create 权限(org scope)。
+      description: 为本组织成员签发一把 LLM key,字段与「密钥管理」的 createLLMToken 相同(名称、路由策略、模型与 IP 访问名单、隐私过滤、到期时间、浏览器登录与限额)。响应返回一次明文;同一 Idempotency-Key 重放不再返回明文。limits 非空时另需 quota_policy:write,且调用方能设置该成员的 user 限额(与 createQuotaPolicy 的 user_key 设置者规则相同,否则 403)。同事务写 llm_key.create 审计(含成员)。目标规则同 listMemberLLMKeys。需要 member_llm_key:create 权限(org scope)。
       operationId: createMemberLLMKey
       parameters:
         - in: path
@@ -66316,7 +66533,7 @@ paths:
       tags:
         - tokens
     patch:
-      description: 修改本组织成员一把 LLM key 的名称、到期时间、路由设置、模型白名单、隐私过滤与浏览器登录,语义与 updateLLMToken 相同(名称规则与创建相同,已吊销的 key 不能修改名称与到期时间);凭据本体不可变。同事务写 llm_key.update 审计(含成员、改名前后的名称与改动的字段)。目标规则同 listMemberLLMKeys。需要 member_llm_key:update 权限(org scope)。
+      description: 修改本组织成员一把 LLM key 的名称、到期时间、路由设置、模型与 IP 访问名单、隐私过滤与浏览器登录,语义与 updateLLMToken 相同(名称规则与创建相同,已吊销的 key 不能修改名称与到期时间);凭据本体不可变。同事务写 llm_key.update 审计(含成员、改名前后的名称与改动的字段)。目标规则同 listMemberLLMKeys。需要 member_llm_key:update 权限(org scope)。
       operationId: updateMemberLLMKey
       parameters:
         - in: path
@@ -91593,7 +91810,7 @@ paths:
       tags:
         - admin-config
     put:
-      description: 用请求里的改动集合替换草稿里原来的改动(没有草稿时新建)。只接受门面键:站点名、图标、logo、品牌色、首页形态与内容、推荐模型、顶栏 Tab、页脚补充、联系方式、文档地址、条款与隐私、默认语言与开放的语言、描述、搜索引擎收录;源代码地址只在全局、只给平台管理员。已有草稿时 If-Match 必须是它的版本,不符 409(params.currentVersion 是当前版本)。取值校验失败 422,params.field 是键名。草稿发布之前访客看不到。需要该范围的 config:write 权限。
+      description: 用请求里的改动集合替换草稿里原来的改动(没有草稿时新建)。只接受门面键:站点名、图标、logo、品牌色、首页形态与内容、推荐模型、顶栏 Tab、页脚补充、联系方式、文档地址、条款与隐私、默认语言与开放的语言、描述、搜索引擎收录。已有草稿时 If-Match 必须是它的版本,不符 409(params.currentVersion 是当前版本)。取值校验失败 422,params.field 是键名。草稿发布之前访客看不到。需要该范围的 config:write 权限。
       operationId: saveStorefrontDraft
       parameters:
         - description: 门面范围 scope_key:global:*(全局门面)或 organization:{orgId}(有白标域名的组织)
@@ -94556,6 +94773,64 @@ paths:
         - anonymousCSRFCookie: []
           csrfTokenHeader: []
       summary: 使用邮箱验证码登录
+      tags:
+        - auth
+  /api/auth/sign-in/federation-options:
+    post:
+      operationId: getFederationSignInOptions
+      parameters:
+        - in: header
+          name: X-CCH-Challenge-Proof
+          schema:
+            maxLength: 2048
+            type: string
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            maxLength: 128
+            minLength: 1
+            pattern: ^[!-~]{1,128}$
+            type: string
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema:
+            minLength: 1
+            type: string
+        - in: header
+          name: Origin
+          required: true
+          schema:
+            format: uri
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FederationSignInOptionsInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FederationSignInOptionsOutputBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - anonymousCSRFCookie: []
+          csrfTokenHeader: []
+      summary: 查询邮箱对应账号已关联的第三方登录方式
       tags:
         - auth
   /api/auth/sign-in/password:

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
 	"golang.org/x/mod/modfile"
 
 	"github.com/CCH-HQ/cchp-cli/internal/assets"
@@ -89,8 +90,39 @@ func TestEmbeddedCatalogComesFromTheLockedSpec(t *testing.T) {
 
 func TestEveryOperationHasAnExplainedOutcome(t *testing.T) {
 	c := assets.Catalog()
-	if len(c.Operations) != 872 {
-		t.Fatalf("catalog has %d operations; the pinned spec has 872", len(c.Operations))
+	data, err := os.ReadFile("../" + readLock(t).Spec.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var upstream struct {
+		Paths map[string]map[string]yaml.Node `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal(data, &upstream); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	for path, item := range upstream.Paths {
+		for method, node := range item {
+			switch method {
+			case "get", "put", "post", "delete", "options", "head", "patch", "trace":
+			default:
+				continue
+			}
+			var definition struct {
+				ID string `yaml:"operationId"`
+			}
+			if err := node.Decode(&definition); err != nil {
+				t.Fatal(err)
+			}
+			op, ok := c.Get(definition.ID)
+			if !ok || op.Path != path || op.Method != strings.ToUpper(method) {
+				t.Errorf("catalog has no matching operation for %s %s (%s)", method, path, definition.ID)
+			}
+			count++
+		}
+	}
+	if len(c.Operations) != count {
+		t.Fatalf("catalog has %d operations; upstream has %d", len(c.Operations), count)
 	}
 	for _, op := range c.Operations {
 		switch op.Status {

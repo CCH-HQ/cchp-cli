@@ -120,7 +120,7 @@ func (s *session) install(passwordFile string) error {
 		return err
 	}
 	body := map[string]any{"display_name": "E2E Admin", "email": "admin@e2e.example.com", "password": pw}
-	if err := s.callWithChallenge(http.MethodPost, "/api/setup/administrator", body, nil); err != nil {
+	if err := s.callBootstrapMutation(http.MethodPost, "/api/setup/administrator", body); err != nil {
 		return err
 	}
 	return s.refreshSessionCSRF()
@@ -222,7 +222,7 @@ func (s *session) signIn(passwordFile string) error {
 		return err
 	}
 	body := map[string]any{"email": "admin@e2e.example.com", "password": string(pw)}
-	if err := s.callWithChallenge(http.MethodPost, "/api/auth/sign-in/password", body, nil); err != nil {
+	if err := s.callBootstrapMutation(http.MethodPost, "/api/auth/sign-in/password", body); err != nil {
 		return err
 	}
 	return s.refreshSessionCSRF()
