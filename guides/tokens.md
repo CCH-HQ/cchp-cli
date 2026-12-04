@@ -34,7 +34,7 @@ action." when you reach one. `cchp commands --all` lists them with the reason.
 
 ## Human verification
 
-An administrator can require a human check (a short puzzle in the browser) for
+An administrator can require human verification in the browser for
 some actions, such as creating tokens. cchp cannot complete it and never tries
 to skip it. You'll see "This server needs you to complete a human check in the
 browser for this action." Do the action in the console instead.

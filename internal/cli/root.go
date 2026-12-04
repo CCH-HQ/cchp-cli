@@ -74,7 +74,18 @@ func (a *app) groupCommand(g catalog.Group) *cobra.Command {
 		Use:   g.Name,
 		Short: strings.TrimSuffix(g.Summary, "."),
 		Long:  g.Title + ": " + g.Summary,
-		Args:  suggestSubcommand,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				for _, op := range a.cat.Operations {
+					if op.Group == g.Name && op.Name == args[0] && op.Status != catalog.StatusAvailable {
+						f := contract.Fail(contract.KindUsage, contract.ExitUsage, "%s %s is unavailable", cmd.CommandPath(), op.Name)
+						f.Err.Hint = op.Reason + " See cchp commands show " + op.ID + "."
+						return f
+					}
+				}
+			}
+			return suggestSubcommand(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
 		},

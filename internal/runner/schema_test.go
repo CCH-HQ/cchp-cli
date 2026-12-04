@@ -75,3 +75,25 @@ func TestValidateBodyAcceptsValid(t *testing.T) {
 		t.Fatalf("got %+v", fields)
 	}
 }
+
+func TestValidateLLMKeyAccessLists(t *testing.T) {
+	const rules = `{"name":"team key","allowedIPs":["192.0.2.0/24","2001:db8::1"],"deniedIPs":["192.0.2.4"],"deniedModels":["private-model"],"deniedModelPatterns":["internal-.*"]}`
+	for _, id := range []string{"createLLMToken", "createMemberLLMKey", "updateLLMToken", "updateMemberLLMKey"} {
+		if fields := validate(t, id, rules); len(fields) != 0 {
+			t.Errorf("%s rejected access lists: %+v", id, fields)
+		}
+	}
+	const clear = `{"allowedIPs":[],"deniedIPs":[],"deniedModels":[],"deniedModelPatterns":[]}`
+	for _, id := range []string{"updateLLMToken", "updateMemberLLMKey"} {
+		if fields := validate(t, id, clear); len(fields) != 0 {
+			t.Errorf("%s rejected explicit empty lists: %+v", id, fields)
+		}
+	}
+}
+
+func TestValidateDraftSocialConnector(t *testing.T) {
+	body := `{"name":"Example","platform":"github","enabled":false,"trustEmail":false,"requireEmailBinding":true}`
+	if fields := validate(t, "createSocialConnector", body); len(fields) != 0 {
+		t.Fatalf("disabled connector without credentials: %+v", fields)
+	}
+}

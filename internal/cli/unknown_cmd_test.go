@@ -35,6 +35,11 @@ func TestUnknownCommandWithFlagsReportsUnknownCommand(t *testing.T) {
 		hintSub string
 	}{
 		{
+			args:    []string{"llm-tokens", "rotate", "--token-id", "self"},
+			message: "cchp llm-tokens rotate is unavailable",
+			hintSub: "recently authenticated user session in the browser",
+		},
+		{
 			args:    []string{"bogus", "--lang", "zh-CN"},
 			message: `unknown command "bogus" for "cchp"`,
 			hintSub: "cchp commands --search",
