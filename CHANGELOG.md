@@ -1,5 +1,36 @@
 # Changelog
 
+## [v0.2.6] - 2026-12-11
+
+### Added
+
+- Synced the embedded control-plane OpenAPI specification to CCHP `1.0.19`
+  (commit `9f7f1b87a719`, 915 operations):
+  - Added the `cchp provider-cost` command group for provider cost tracking,
+    activation, balance accounts, credentials, upstream reads, recharge ledger
+    entries, reconciliation, alert recipients, templates, and supplier profit
+    analysis.
+  - Added `cchp billing business-summary` (`GET /api/account/finance/business-summary`)
+    for operating flow, ending balance, and optional supplier P&L summaries.
+  - Added `cchp providers fetch-balance` (`POST .../balance/fetch`) to fetch
+    upstream balances across all active keys of a provider.
+  - Added `cchp models catalog-names`, `cchp models catalog-availability`, and
+    `cchp public model-names` for lightweight catalog metadata and 24-hour
+    model availability.
+  - Added `cchp admin feature-setup`, `cchp admin save-feature-setup`, and
+    `cchp admin reset-create-models` (along with `--scope` support on Create
+    model administration commands).
+
+### Changed
+
+- Updated `scripts/sync-spec.sh` and `spec/lock_test.go` to support CCHP's
+  unprefixed release tags (such as `1.0.19`) alongside legacy `v`-prefixed
+  tags.
+- Updated request/parameter schemas for `Idempotency-Key` support on
+  `batchCreateProviderKeys`, `createPaymentOrder`, and `createProviderTestRun`,
+  plus CCHP `1.0.19` schema refinements across models, providers, redeem codes,
+  and usage/billing endpoints.
+
 ## [v0.2.5] - 2026-12-04
 
 ### Changed

@@ -23,6 +23,7 @@ x-cchp-groups:
   - {name: providers, title: Providers, summary: "Upstream providers, their endpoints, groups, reports and search providers."}
   - {name: keys, title: Provider keys, summary: "Upstream credentials attached to providers."}
   - {name: provider-tests, title: Provider tests, summary: "Scheduled and manual provider key tests, their runs and results, and the client recordings and request templates they send."}
+  - {name: provider-cost, title: Provider cost, summary: "Provider cost monitoring, balance accounts, recharge ledger, reconciliation and supplier profit analysis."}
   - {name: requests, title: Requests, summary: "Request logs, their attempts and archived payloads."}
   - {name: usage, title: Usage, summary: "Usage totals, trends, rankings, live metrics and exports."}
   - {name: models, title: Models, summary: "The model catalog and pricing."}
@@ -46,6 +47,7 @@ actions:
   - {target: "$.paths.*.*.parameters[?(@.name == 'If-None-Match')]", update: {x-cli-description: "Return 304 when the content still matches this ETag."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'Last-Event-ID')]", update: {x-cli-description: "Resume the stream after this event ID."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'Range')]", update: {x-cli-description: "Byte range to download, for example bytes=0-1023."}}
+  - {target: "$.paths.*.*.parameters[?(@.name == 'accountId')]", update: {x-cli-description: "Provider cost balance account ID."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'action')]", update: {x-cli-description: "Only events with this exact action."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'activeOnly')]", update: {x-cli-description: "Only cooldowns and group restrictions that are still running."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'actorId')]", update: {x-cli-description: "Only events by this actor."}}
@@ -58,6 +60,7 @@ actions:
   - {target: "$.paths.*.*.parameters[?(@.name == 'archived')]", update: {x-cli-description: "Only requests whose archive can be read (true) or cannot (false); needs usage:inspect."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'attempt')]", update: {x-cli-description: "Upstream attempt index; required with side=attempt, not allowed with side=client."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'baseId')]", update: {x-cli-description: "Capture ID to compare from."}}
+  - {target: "$.paths.*.*.parameters[?(@.name == 'basis')]", update: {x-cli-description: "Revenue basis for gross profit and margin: cash (discounted revenue) or billed (billed amount)."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'batchId')]", update: {x-cli-description: "Only requests of this gateway batch: its own requests and the requests that submitted, queried, cancelled, deleted it or fetched its results."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'before')]", update: {x-cli-description: "Cursor from the previous page's previous cursor, to page backwards; not allowed with --after."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'bindingId')]", update: {x-cli-description: "Domain binding ID."}}
@@ -95,8 +98,10 @@ actions:
   - {target: "$.paths.*.*.parameters[?(@.name == 'endpoint')]", update: {x-cli-description: "Endpoint key from the SDK endpoint catalog to test with."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'endpointId')]", update: {x-cli-description: "Endpoint ID."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'endpointIds')]", update: {x-cli-description: "Only requests that ended on these endpoints."}}
+  - {target: "$.paths.*.*.parameters[?(@.name == 'entryId')]", update: {x-cli-description: "Provider cost ledger entry ID."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'errorCategories')]", update: {x-cli-description: "Only requests with these error categories."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'eventId')]", update: {x-cli-description: "Finance event ID."}}
+  - {target: "$.paths.*.*.parameters[?(@.name == 'evidence')]", update: {x-cli-description: "Filter ledger entries by evidence source."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'exchangeId')]", update: {x-cli-description: "Recorded exchange ID."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'excludeApiKeyIds')]", update: {x-cli-description: "Leave out requests made with these keys."}}
   - {target: "$.paths.*.*.parameters[?(@.name == 'excludeEndpointIds')]", update: {x-cli-description: "Leave out requests that ended on these endpoints."}}
@@ -1401,3 +1406,83 @@ actions:
   - {target: "$.paths['/api/admin/storefront/publications/{version}/restore'].post.parameters[?(@.name == 'version')]", update: {x-cli-description: "Storefront publication version to restore into the draft."}}
   - {target: "$.paths['/api/admin/storefront/publications/{version}/restore'].post.parameters[?(@.name == 'overwrite')]", update: {x-cli-description: "Overwrite an existing open draft instead of failing with 409."}}
   - {target: "$.paths['/api/admin/storefront/publications/{version}/restore'].post.parameters[?(@.name == 'If-Match')]", update: {x-cli-description: "Expected open draft version to overwrite."}}
+
+  # ── CCHP v1.0.19: OAuth step-up, setup features, feature setup, catalog names/availability, Create scope reset, provider balance & provider cost ──
+  - {target: "$.paths.*.*.parameters[?(@.name == 'revision')]", update: {x-cli-description: "Expected ledger entry revision; omit to skip optimistic concurrency checks."}}
+
+  - {target: "$.paths['/api/account/security/step-up/oauth/{connectorId}/start'].post", update: {x-cchp-group: account, x-cli-description: "Start confirming it's you with a linked OAuth provider."}}
+  - {target: "$.paths['/api/account/security/step-up/oauth/finish'].post", update: {x-cchp-group: account, x-cli-description: "Finish confirming it's you with an OAuth callback proof."}}
+  - {target: "$.paths['/api/setup/features'].post", update: {x-cchp-group: sign-in, x-cli-description: "Save feature selections and finish installation."}}
+
+  - {target: "$.paths['/api/account/catalog/model-names'].get", update: {x-cchp-group: models, x-cli-name: catalog-names, x-cli-description: "List catalog model IDs, names, display names and vendors (supports ETag)."}}
+  - {target: "$.paths['/api/account/catalog/model-availability'].get", update: {x-cchp-group: models, x-cli-name: catalog-availability, x-cli-description: "Show 24-hour availability for each model in the catalog."}}
+  - {target: "$.paths['/api/public/catalog/model-names'].get", update: {x-cchp-group: public, x-cli-name: model-names, x-cli-description: "List public catalog model IDs, names, display names and vendors."}}
+
+  - {target: "$.paths['/api/admin/feature-setup'].get", update: {x-cchp-group: admin, x-cli-name: feature-setup, x-cli-description: "Show platform feature setup toggles and privacy mode."}}
+  - {target: "$.paths['/api/admin/feature-setup'].put", update: {x-cchp-group: admin, x-cli-name: save-feature-setup, x-cli-description: "Update platform feature setup toggles."}}
+  - {target: "$.paths['/api/admin/create/models'].delete", update: {x-cchp-group: admin, x-cli-name: reset-create-models, x-cli-description: "Reset an organization's Create model list back to the platform default."}}
+  - {target: "$.paths['/api/admin/create/models'].*.parameters[?(@.name == 'scope')]", update: {x-cli-description: "List scope: global:* (default list) or organization:<id> (organization list); defaults to global:* for platform admins and your organization otherwise."}}
+  - {target: "$.paths['/api/admin/create/catalog-models'].get.parameters[?(@.name == 'scope')]", update: {x-cli-description: "List scope: global:* (default list) or organization:<id> (organization list); defaults to global:* for platform admins and your organization otherwise."}}
+
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/balance/fetch'].post", update: {x-cchp-group: providers, x-cli-name: fetch-balance, x-cli-description: "Fetch upstream balances for all active keys of a provider."}}
+
+  - {target: "$.paths['/api/account/finance/business-summary'].get", update: {x-cchp-group: billing, x-cli-name: business-summary, x-cli-description: "Show operating summary of period flows, ending balances and optional supplier profit."}}
+  - {target: "$.paths['/api/account/finance/business-summary'].get.parameters[?(@.name == 'range')]", update: {x-cli-description: "Time range in the organization's business timezone; use --from and --to when range=custom."}}
+  - {target: "$.paths['/api/account/finance/business-summary'].get.parameters[?(@.name == 'from')]", update: {x-cli-description: "Start date (inclusive, YYYY-MM-DD in business timezone) when range=custom; at most 366 days before --to."}}
+  - {target: "$.paths['/api/account/finance/business-summary'].get.parameters[?(@.name == 'to')]", update: {x-cli-description: "End date (inclusive, YYYY-MM-DD in business timezone) when range=custom."}}
+  - {target: "$.paths['/api/account/finance/business-summary'].get.parameters[?(@.name == 'scopeType')]", update: {x-cli-description: "Narrow a platform-wide admin query to one organization; other callers can only query their own organization."}}
+  - {target: "$.paths['/api/account/finance/business-summary'].get.parameters[?(@.name == 'scopeId')]", update: {x-cli-description: "Organization ID when scopeType=organization."}}
+
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/activation'].get", update: {x-cchp-group: provider-cost, x-cli-name: activation, x-cli-description: "Show whether provider cost tracking is enabled for an organization."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/activation'].put", update: {x-cchp-group: provider-cost, x-cli-name: set-activation, x-cli-description: "Enable or pause provider cost tracking for an organization."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/activation'].delete", update: {x-cchp-group: provider-cost, x-cli-name: remove-data, x-cli-description: "Delete all provider cost data for an organization."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/overview'].get", update: {x-cchp-group: provider-cost, x-cli-name: overview, x-cli-description: "Show the organization's provider cost, revenue and gross margin overview."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/overview'].get.parameters[?(@.name == 'range')]", update: {x-cli-description: "Time range in the organization's business timezone; use --from and --to when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/overview'].get.parameters[?(@.name == 'from')]", update: {x-cli-description: "Start date (inclusive, YYYY-MM-DD in business timezone) when range=custom; at most 366 days before --to."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/overview'].get.parameters[?(@.name == 'to')]", update: {x-cli-description: "End date (inclusive, YYYY-MM-DD in business timezone) when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/business'].get", update: {x-cchp-group: provider-cost, x-cli-name: business, x-cli-description: "Show the organization's supplier business summary across providers."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/business'].get.parameters[?(@.name == 'range')]", update: {x-cli-description: "Time range in the organization's business timezone; use --from and --to when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/business'].get.parameters[?(@.name == 'from')]", update: {x-cli-description: "Start date (inclusive, YYYY-MM-DD in business timezone) when range=custom; at most 366 days before --to."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/business'].get.parameters[?(@.name == 'to')]", update: {x-cli-description: "End date (inclusive, YYYY-MM-DD in business timezone) when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/alert-recipients'].get", update: {x-cchp-group: provider-cost, x-cli-name: alert-recipients, x-cli-description: "Show email recipients for provider cost alerts."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/alert-recipients'].put", update: {x-cchp-group: provider-cost, x-cli-name: set-alert-recipients, x-cli-description: "Set email recipients for provider cost alerts."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-cost/templates'].get", update: {x-cchp-group: provider-cost, x-cli-name: templates, x-cli-description: "List built-in upstream balance endpoint templates."}}
+
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost'].get", update: {x-cchp-group: provider-cost, x-cli-name: get, x-cli-description: "Show a provider's cost summary, balances, burn rate and alerts."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/settings'].get", update: {x-cchp-group: provider-cost, x-cli-name: settings, x-cli-description: "Show a provider's balance monitoring settings, accounts and key assignments."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/settings'].put", update: {x-cchp-group: provider-cost, x-cli-name: update-settings, x-cli-description: "Update a provider's balance monitoring settings and poll interval."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/source-test'].post", update: {x-cchp-group: provider-cost, x-cli-name: test-source, x-cli-description: "Test an upstream balance source configuration against the provider."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/balance-series'].get", update: {x-cchp-group: provider-cost, x-cli-name: balance-series, x-cli-description: "Show balance history series for a provider's cost accounts."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/balance-series'].get.parameters[?(@.name == 'range')]", update: {x-cli-description: "Time range in the organization's business timezone; use --from and --to when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/balance-series'].get.parameters[?(@.name == 'from')]", update: {x-cli-description: "Start date (inclusive, YYYY-MM-DD in business timezone) when range=custom; at most 366 days before --to."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/balance-series'].get.parameters[?(@.name == 'to')]", update: {x-cli-description: "End date (inclusive, YYYY-MM-DD in business timezone) when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/business'].get", update: {x-cchp-group: provider-cost, x-cli-name: provider-business, x-cli-description: "Show a single provider's business summary and margin series."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/business'].get.parameters[?(@.name == 'range')]", update: {x-cli-description: "Time range in the organization's business timezone; use --from and --to when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/business'].get.parameters[?(@.name == 'from')]", update: {x-cli-description: "Start date (inclusive, YYYY-MM-DD in business timezone) when range=custom; at most 366 days before --to."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/business'].get.parameters[?(@.name == 'to')]", update: {x-cli-description: "End date (inclusive, YYYY-MM-DD in business timezone) when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/reconciliation'].get", update: {x-cchp-group: provider-cost, x-cli-name: reconciliation, x-cli-description: "Show balance reconciliation rows for a provider."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/reconciliation'].get.parameters[?(@.name == 'range')]", update: {x-cli-description: "Time range in the organization's business timezone; use --from and --to when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/reconciliation'].get.parameters[?(@.name == 'from')]", update: {x-cli-description: "Start date (inclusive, YYYY-MM-DD in business timezone) when range=custom; at most 366 days before --to."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/reconciliation'].get.parameters[?(@.name == 'to')]", update: {x-cli-description: "End date (inclusive, YYYY-MM-DD in business timezone) when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/keys/{keyId}'].put", update: {x-cchp-group: provider-cost, x-cli-name: assign-key, x-cli-description: "Assign a provider key to a cost balance account."}}
+
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/accounts'].post", update: {x-cchp-group: provider-cost, x-cli-name: create-account, x-cli-description: "Create a balance account for a provider."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/accounts/{accountId}'].patch", update: {x-cchp-group: provider-cost, x-cli-name: update-account, x-cli-description: "Update a provider balance account."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/accounts/{accountId}'].delete", update: {x-cchp-group: provider-cost, x-cli-name: archive-account, x-cli-description: "Archive a provider balance account."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/accounts/{accountId}/credential'].put", update: {x-cchp-group: provider-cost, x-cli-name: set-account-credential, x-cli-description: "Set the upstream read credential for a provider balance account."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/accounts/{accountId}/credential'].delete", update: {x-cchp-group: provider-cost, x-cli-name: clear-account-credential, x-cli-description: "Clear the stored credential from a provider balance account."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/accounts/{accountId}/login'].post", update: {x-cchp-group: provider-cost, x-cli-name: login-account, x-cli-description: "Sign in to an upstream account to establish a balance-reading session."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/accounts/{accountId}/read'].post", update: {x-cchp-group: provider-cost, x-cli-name: read-account, x-cli-description: "Read the upstream balance for a provider balance account now."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/accounts/{accountId}/token-destination'].post", update: {x-cchp-group: provider-cost, x-cli-name: confirm-token-destination, x-cli-description: "Confirm the destination origin for a balance account's management token."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/accounts/{accountId}/unit-price'].post", update: {x-cchp-group: provider-cost, x-cli-name: set-unit-price, x-cli-description: "Set the purchase unit price for a provider balance account."}}
+
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].get", update: {x-cchp-group: provider-cost, x-cli-name: ledger, x-cli-description: "List recharge, bonus, adjustment and stocktake ledger entries for a provider."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].get.parameters[?(@.name == 'range')]", update: {x-cli-description: "Time range in the organization's business timezone; use --from and --to when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].get.parameters[?(@.name == 'from')]", update: {x-cli-description: "Start date (inclusive, YYYY-MM-DD in business timezone) when range=custom; at most 366 days before --to."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].get.parameters[?(@.name == 'to')]", update: {x-cli-description: "End date (inclusive, YYYY-MM-DD in business timezone) when range=custom."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].get.parameters[?(@.name == 'kind')]", update: {x-cli-description: "Filter ledger entries by entry kind."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].post", update: {x-cchp-group: provider-cost, x-cli-name: create-ledger-entry, x-cli-description: "Record a recharge, bonus, adjustment or stocktake ledger entry."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger/{entryId}'].patch", update: {x-cchp-group: provider-cost, x-cli-name: update-ledger-entry, x-cli-description: "Update or confirm a provider cost ledger entry."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger/{entryId}'].delete", update: {x-cchp-group: provider-cost, x-cli-name: delete-ledger-entry, x-cli-description: "Delete a provider cost ledger entry."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger/{entryId}/link'].post", update: {x-cchp-group: provider-cost, x-cli-name: link-ledger-entry, x-cli-description: "Link and merge a pending provider cost ledger entry."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger/{entryId}/revisions'].get", update: {x-cchp-group: provider-cost, x-cli-name: ledger-revisions, x-cli-description: "List revision history for a provider cost ledger entry."}}
