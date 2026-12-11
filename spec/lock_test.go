@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -43,6 +44,8 @@ func readLock(t *testing.T) lock {
 	return l
 }
 
+var upstreamReleaseTagRE = regexp.MustCompile(`^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$`)
+
 func TestUpstreamSpecMatchesTheLock(t *testing.T) {
 	l := readLock(t)
 	data, err := os.ReadFile("../" + l.Spec.Path)
@@ -54,7 +57,7 @@ func TestUpstreamSpecMatchesTheLock(t *testing.T) {
 		t.Fatalf("%s changed: sha256 %s, lock says %s. The upstream spec stays exactly as exported; use make sync-spec.", l.Spec.Path, got, l.Spec.SHA256)
 	}
 	commit, err := hex.DecodeString(l.Upstream.Commit)
-	if err != nil || len(commit) != 20 || (l.Upstream.Tag != "" && !strings.HasPrefix(l.Upstream.Tag, "v")) {
+	if err != nil || len(commit) != 20 || (l.Upstream.Tag != "" && !upstreamReleaseTagRE.MatchString(l.Upstream.Tag)) {
 		t.Fatalf("lock upstream %+v", l.Upstream)
 	}
 }

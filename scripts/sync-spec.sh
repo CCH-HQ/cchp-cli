@@ -23,7 +23,7 @@ else
 fi
 
 commit="$(git -C "$src" rev-parse HEAD)"
-tag="$(git -C "$src" tag --points-at "$commit" --list 'v*' --sort=-v:refname | head -n 1)"
+tag="$(git -C "$src" tag --points-at "$commit" --list '[0-9]*.[0-9]*.[0-9]*' --list 'v*' --sort=-v:refname | head -n 1)"
 
 git -C "$src" show "$commit:api/openapi/generated/control-plane.yaml" > "$work/control-plane.yaml"
 cp "$work/control-plane.yaml" "$repo_root/spec/upstream/control-plane.yaml"

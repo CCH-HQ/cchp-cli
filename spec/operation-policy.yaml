@@ -887,3 +887,45 @@ operations:
   verifySecurityChallenge: {risk: write}
   walletCheckin: {risk: write, permission: "wallet:use"}
   withdrawPluginPackageVersion: {risk: destructive, permission: "plugin_platform:manage"}
+  applyProviderCostUnitPrice: {risk: write, permission: "provider_cost:configure"}
+  archiveProviderCostAccount: {risk: destructive, permission: "provider_cost:configure"}
+  clearProviderCostAccountCredential: {risk: destructive, permission: "provider_cost:configure"}
+  confirmProviderCostTokenDestination: {risk: write, permission: "provider_cost:configure", note: "Also requires provider:write."}
+  createProviderCostAccount: {risk: write, permission: "provider_cost:configure"}
+  createProviderCostLedgerEntry: {risk: write, permission: "provider_cost:record"}
+  deleteProviderCostLedgerEntry: {risk: destructive, permission: "provider_cost:record"}
+  fetchProviderBalance: {risk: write, permission: "provider_key:write"}
+  finishAccountOAuthStepUp: {risk: write}
+  getFeatureSetup: {risk: read, retry: true, permission: "config:read"}
+  getFinanceBusinessSummary: {risk: read, retry: true, permission: "finance_event:read", note: "Cost, gross profit and per-provider P&L also require provider_cost:read."}
+  getProviderCost: {risk: read, retry: true, permission: "provider_cost:read"}
+  getProviderCostActivation: {risk: read, retry: true, permission: "provider_cost:read"}
+  getProviderCostBalanceSeries: {risk: read, retry: true, permission: "provider_cost:read"}
+  getProviderCostBusiness: {risk: read, retry: true, permission: "provider_cost:read"}
+  getProviderCostOverview: {risk: read, retry: true, permission: "provider_cost:read"}
+  getProviderCostProviderBusiness: {risk: read, retry: true, permission: "provider_cost:read"}
+  getProviderCostRecipients: {risk: read, retry: true, permission: "provider_cost:configure"}
+  getProviderCostReconciliation: {risk: read, retry: true, permission: "provider_cost:read"}
+  getProviderCostSettings: {risk: read, retry: true, permission: "provider_cost:read"}
+  linkProviderCostLedgerEntry: {risk: write, permission: "provider_cost:record"}
+  listCatalogModelAvailability: {risk: read, retry: true}
+  listCatalogModelNames: {risk: read, retry: true}
+  listProviderCostLedger: {risk: read, retry: true, permission: "provider_cost:read", pagination: {style: cursor, param: cursor, next: nextCursor, items: items}}
+  listProviderCostLedgerRevisions: {risk: read, retry: true, permission: "provider_cost:read"}
+  listProviderCostTemplates: {risk: read, retry: true, permission: "provider_cost:configure"}
+  listPublicCatalogModelNames: {risk: read, retry: true}
+  loginProviderCostAccount: {risk: write, permission: "provider_cost:configure"}
+  readProviderCostAccount: {risk: write, permission: "provider_cost:configure"}
+  removeProviderCostOrgData: {risk: destructive, permission: "provider_cost:configure"}
+  resetCreateAdminModels: {risk: destructive, permission: "config:write"}
+  saveFeatureSetup: {risk: write, permission: "config:write"}
+  saveSetupFeatures: {risk: write}
+  setProviderCostAccountCredential: {risk: write, permission: "provider_cost:configure"}
+  startAccountOAuthStepUp: {risk: write}
+  testProviderCostSource: {risk: write, permission: "provider_cost:configure"}
+  updateProviderCostAccount: {risk: write, permission: "provider_cost:configure"}
+  updateProviderCostActivation: {risk: write, permission: "provider_cost:configure"}
+  updateProviderCostKeyAssignment: {risk: write, permission: "provider_cost:configure"}
+  updateProviderCostLedgerEntry: {risk: write, permission: "provider_cost:record"}
+  updateProviderCostRecipients: {risk: write, permission: "provider_cost:configure"}
+  updateProviderCostSettings: {risk: write, permission: "provider_cost:configure"}
