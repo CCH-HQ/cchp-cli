@@ -34,7 +34,7 @@ x-cchp-groups:
   - {name: admin, title: Platform administration, summary: "Users, organizations, system settings and diagnostics across the platform."}
   - {name: safety, title: Safety and filters, summary: "Model safety rules, moderation, privacy filters, error rules, client definitions and client access."}
   - {name: overrides, title: Request overrides, summary: "Rules that rewrite requests and responses on their way through the gateway."}
-  - {name: operations, title: Operations, summary: "Announcements, redeem codes, billing adjustments and emails sent by operators."}
+  - {name: operations, title: Operations, summary: "Announcements, redeem codes, lucky draw activities, billing adjustments and emails sent by operators."}
   - {name: config, title: Configuration, summary: "Configuration drafts, rollout experiments, publishing and snapshots."}
   - {name: plugins, title: Plugins, summary: "Plugin installs with their settings, runs and upgrades, and the publishers, packages and sources plugins come from."}
   - {name: import, title: CC Hub import, summary: "Import users, providers and keys from a CC Hub installation."}
@@ -685,7 +685,7 @@ actions:
   - {target: "$.paths['/api/account/orgs/{orgId}/models/{modelId}/aliases/{aliasId}'].delete", update: {x-cchp-group: models, x-cli-name: delete-alias, x-cli-description: "Delete an organization alias of a model."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/models'].post", update: {x-cchp-group: models, x-cli-name: create, x-cli-description: "Add a model to the catalog."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/models/match-upstream'].post", update: {x-cchp-group: models, x-cli-name: match-upstream, x-cli-description: "Match upstream model names to the catalog and register unpriced ones."}}
-  - {target: "$.paths['/api/account/orgs/{orgId}/models/{modelId}'].delete", update: {x-cchp-group: models, x-cli-name: delete, x-cli-description: "Disable a catalog model and remove it from routing."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/models/{modelId}'].delete", update: {x-cchp-group: models, x-cli-name: delete, x-cli-description: "Delete an organization catalog model (cloud price table models cannot be deleted; use cchp models disable)."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/models/{modelId}'].get", update: {x-cchp-group: models, x-cli-name: get, x-cli-description: "Show one catalog model."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/models/{modelId}'].patch", update: {x-cchp-group: models, x-cli-name: update, x-cli-description: "Change fields of a catalog model."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/models/{modelId}/pricing'].get", update: {x-cchp-group: models, x-cli-name: pricing, x-cli-description: "Show a model's full pricing document."}}
@@ -1481,8 +1481,51 @@ actions:
   - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].get.parameters[?(@.name == 'from')]", update: {x-cli-description: "Start date (inclusive, YYYY-MM-DD in business timezone) when range=custom; at most 366 days before --to."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].get.parameters[?(@.name == 'to')]", update: {x-cli-description: "End date (inclusive, YYYY-MM-DD in business timezone) when range=custom."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].get.parameters[?(@.name == 'kind')]", update: {x-cli-description: "Filter ledger entries by entry kind."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].get.parameters[?(@.name == 'missingCash')]", update: {x-cli-description: "Only return recharge entries that are missing an actual cash amount."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger'].post", update: {x-cchp-group: provider-cost, x-cli-name: create-ledger-entry, x-cli-description: "Record a recharge, bonus, adjustment or stocktake ledger entry."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger/{entryId}'].patch", update: {x-cchp-group: provider-cost, x-cli-name: update-ledger-entry, x-cli-description: "Update or confirm a provider cost ledger entry."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger/{entryId}'].delete", update: {x-cchp-group: provider-cost, x-cli-name: delete-ledger-entry, x-cli-description: "Delete a provider cost ledger entry."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger/{entryId}/link'].post", update: {x-cchp-group: provider-cost, x-cli-name: link-ledger-entry, x-cli-description: "Link and merge a pending provider cost ledger entry."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/providers/{providerId}/cost/ledger/{entryId}/revisions'].get", update: {x-cchp-group: provider-cost, x-cli-name: ledger-revisions, x-cli-description: "List revision history for a provider cost ledger entry."}}
+
+  # ── CCHP v1.0.19.115: org model disable/enable & cloud check, account status pages, batch cron run, blocked email domain sync, lucky draw activities ──
+  - {target: "$.paths.*.*.parameters[?(@.name == 'activityId')]", update: {x-cli-description: "Lucky draw activity ID."}}
+  - {target: "$.paths.*.*.parameters[?(@.name == 'drawId')]", update: {x-cli-description: "Lucky draw ID."}}
+  - {target: "$.paths.*.*.parameters[?(@.name == 'freezeId')]", update: {x-cli-description: "Lucky draw freeze ID."}}
+
+  - {target: "$.paths['/api/account/orgs/{orgId}/models/cloud-availability'].get", update: {x-cchp-group: models, x-cli-name: cloud-availability, x-cli-description: "Check whether a model name has an enabled default price in the cloud price table."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/models/cloud-availability'].get.parameters[?(@.name == 'name')]", update: {x-cli-description: "Model name to check against the cloud price table, ignoring case and punctuation."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/models/{modelId}/disable'].post", update: {x-cchp-group: models, x-cli-name: disable, x-cli-description: "Disable a model in this organization; you can re-enable it later."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/models/{modelId}/enable'].post", update: {x-cchp-group: models, x-cli-name: enable, x-cli-description: "Re-enable a disabled model in this organization."}}
+
+  - {target: "$.paths['/api/account/status/groups'].get", update: {x-cchp-group: account, x-cli-name: status-groups, x-cli-description: "Show status page availability history for the provider groups visible to your account."}}
+  - {target: "$.paths['/api/account/status/groups/{groupSlug}'].get", update: {x-cchp-group: account, x-cli-name: status-group, x-cli-description: "Show status page availability history for one provider group visible to your account."}}
+  - {target: "$.paths['/api/account/status/groups/{groupSlug}/performance'].get", update: {x-cchp-group: account, x-cli-name: status-group-performance, x-cli-description: "Show one model's performance history in a status page provider group visible to your account."}}
+
+  - {target: "$.paths['/api/account/wallet/activities'].get", update: {x-cchp-group: billing, x-cli-name: lucky-activities, x-cli-description: "List lucky draw activities available in your wallet."}}
+  - {target: "$.paths['/api/account/wallet/activities/{slug}'].get", update: {x-cchp-group: billing, x-cli-name: lucky-activity, x-cli-description: "Show details, prizes and remaining chances for a wallet lucky draw activity."}}
+  - {target: "$.paths['/api/account/wallet/activities/{slug}'].get.parameters[?(@.name == 'slug')]", update: {x-cli-description: "Lucky draw activity slug."}}
+  - {target: "$.paths['/api/account/wallet/activities/{slug}/draws'].get", update: {x-cchp-group: billing, x-cli-name: lucky-draws, x-cli-description: "List your lucky draw history for an activity."}}
+  - {target: "$.paths['/api/account/wallet/activities/{slug}/draws'].get.parameters[?(@.name == 'slug')]", update: {x-cli-description: "Lucky draw activity slug."}}
+  - {target: "$.paths['/api/account/wallet/activities/{slug}/draws'].get.parameters[?(@.name == 'idempotencyKey')]", update: {x-cli-description: "Look up a draw batch by its submission idempotency key after a network interruption."}}
+  - {target: "$.paths['/api/account/wallet/activities/{slug}/draws'].post", update: {x-cchp-group: billing, x-cli-name: lucky-draw, x-cli-description: "Submit one or more lucky draws for an activity."}}
+  - {target: "$.paths['/api/account/wallet/activities/{slug}/draws'].post.parameters[?(@.name == 'slug')]", update: {x-cli-description: "Lucky draw activity slug."}}
+  - {target: "$.paths['/api/account/wallet/activities/{slug}/draws/{batchId}/reveal'].post", update: {x-cchp-group: billing, x-cli-name: reveal-lucky-draws, x-cli-description: "Mark a batch of lucky draw results as revealed."}}
+  - {target: "$.paths['/api/account/wallet/activities/{slug}/draws/{batchId}/reveal'].post.parameters[?(@.name == 'slug')]", update: {x-cli-description: "Lucky draw activity slug."}}
+  - {target: "$.paths['/api/account/wallet/activities/{slug}/draws/{batchId}/reveal'].post.parameters[?(@.name == 'batchId')]", update: {x-cli-description: "Lucky draw batch ID."}}
+
+  - {target: "$.paths['/api/admin/cron/jobs/run'].post", update: {x-cchp-group: admin, x-cli-name: run-cron-jobs, x-cli-description: "Run several scheduled jobs now in order without changing their schedules."}}
+  - {target: "$.paths['/api/admin/site/registration-blocked-email-domains/sync'].post", update: {x-cchp-group: admin, x-cli-name: sync-blocked-email-domains, x-cli-description: "Sync disposable email domains from the upstream list into site.registration_blocked_email_domains."}}
+
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/stats'].get", update: {x-cchp-group: operations, x-cli-name: lucky-activity-stats, x-cli-description: "Show summary statistics, daily breakdown and prize counts for a lucky draw activity."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/draws'].get", update: {x-cchp-group: operations, x-cli-name: lucky-activity-draws, x-cli-description: "List lucky draw records for an activity across organizations."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/draws'].get.parameters[?(@.name == 'userQuery')]", update: {x-cli-description: "Filter by member email or name."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/draws'].get.parameters[?(@.name == 'flagged')]", update: {x-cli-description: "Only return draws with risk flags."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/draws/{drawId}/void'].post", update: {x-cchp-group: operations, x-cli-name: void-lucky-draw, x-cli-description: "Void a lucky draw and optionally claw back its prize."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/chance-adjustments'].post", update: {x-cchp-group: operations, x-cli-name: adjust-lucky-chances, x-cli-description: "Grant or deduct lucky draw chances for selected members."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/risk-events'].get", update: {x-cchp-group: operations, x-cli-name: lucky-risk-events, x-cli-description: "List risk alerts detected for a lucky draw activity."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/risk-events'].get.parameters[?(@.name == 'status')]", update: {x-cli-description: "Only risk alerts in this state: open, resolved or dismissed; all when left out."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/risk-events/{eventId}/resolve'].post", update: {x-cchp-group: operations, x-cli-name: resolve-lucky-risk-event, x-cli-description: "Resolve a lucky draw risk alert by dismissing it, freezing users or voiding draws."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/risk-events/{eventId}/resolve'].post.parameters[?(@.name == 'eventId')]", update: {x-cli-description: "Lucky draw risk event ID."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/freezes'].get", update: {x-cchp-group: operations, x-cli-name: lucky-freezes, x-cli-description: "List members whose lucky draw eligibility is frozen for an activity."}}
+  - {target: "$.paths['/api/admin/operations/lucky-activities/{activityId}/freezes/{freezeId}'].delete", update: {x-cchp-group: operations, x-cli-name: unfreeze-lucky-member, x-cli-description: "Remove a member's lucky draw freeze so they can participate again."}}
