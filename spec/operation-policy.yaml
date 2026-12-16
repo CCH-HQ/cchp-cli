@@ -929,3 +929,24 @@ operations:
   updateProviderCostLedgerEntry: {risk: write, permission: "provider_cost:record"}
   updateProviderCostRecipients: {risk: write, permission: "provider_cost:configure"}
   updateProviderCostSettings: {risk: write, permission: "provider_cost:configure"}
+  adjustLuckyActivityChances: {risk: destructive, permission: "operations:write"}
+  batchRunCronJobs: {risk: write, permission: "cron:run"}
+  createWalletLuckyDraw: {risk: write, permission: "wallet:use", note: "Spends available draw chances; activities with human verification require a challenge proof from the browser."}
+  disableModel: {risk: write, permission: "provider:write", note: "Reversible with enableModel."}
+  enableModel: {risk: write, permission: "provider:write"}
+  getAccountStatusGroup: {risk: read, retry: true}
+  getAccountStatusGroupModelPerformance: {risk: read, retry: true}
+  getAccountStatusGroups: {risk: read, retry: true}
+  getLuckyActivityStats: {risk: read, retry: true, permission: "operations:read"}
+  getModelCloudAvailability: {risk: read, retry: true, permission: "provider:read"}
+  getWalletLuckyActivity: {risk: read, retry: true, permission: "wallet:read"}
+  listLuckyActivityDraws: {risk: read, retry: true, permission: "operations:read", pagination: {style: cursor, param: cursor, next: nextCursor, items: items}}
+  listLuckyActivityFreezes: {risk: read, retry: true, permission: "operations:read"}
+  listLuckyActivityRiskEvents: {risk: read, retry: true, permission: "operations:read"}
+  listWalletLuckyActivities: {risk: read, retry: true, permission: "wallet:read"}
+  listWalletLuckyDraws: {risk: read, retry: true, permission: "wallet:read", pagination: {style: cursor, param: cursor, next: nextCursor, items: items}}
+  removeLuckyActivityFreeze: {risk: destructive, permission: "operations:write"}
+  resolveLuckyActivityRiskEvent: {risk: destructive, permission: "operations:write", note: "Can dismiss an alert, freeze implicated users or void draws and claw back prizes."}
+  revealWalletLuckyDraws: {risk: write, permission: "wallet:use"}
+  syncRegistrationBlockedEmailDomains: {risk: destructive, permission: "config:write", note: "Publishes site.registration_blocked_email_domains immediately; mode=replace overwrites existing custom domains."}
+  voidLuckyActivityDraw: {risk: destructive, permission: "operations:write"}

@@ -1,5 +1,36 @@
 # Changelog
 
+## [v0.2.7] - 2026-12-16
+
+### Added
+
+- Synced the embedded control-plane OpenAPI specification to CCHP `v1.0.19.115`
+  (commit `14b1d298ff82`, 936 operations, 804 available):
+  - Added per-organization model management commands in `cchp models`:
+    `cloud-availability`, `disable`, and `enable`.
+  - Added authenticated viewer-scoped status page commands in `cchp account`:
+    `status-groups`, `status-group`, and `status-group-performance`.
+  - Added wallet lucky draw commands in `cchp billing`: `lucky-activities`,
+    `lucky-activity`, `lucky-draws`, `lucky-draw`, and `reveal-lucky-draws`.
+  - Added operator lucky draw management commands in `cchp operations`:
+    `lucky-activity-stats`, `lucky-activity-draws`, `void-lucky-draw`,
+    `adjust-lucky-chances`, `lucky-risk-events`, `resolve-lucky-risk-event`,
+    `lucky-freezes`, and `unfreeze-lucky-member`.
+  - Added `cchp admin run-cron-jobs` (`POST /api/admin/cron/jobs/run`) to
+    trigger multiple scheduled jobs in order, and
+    `cchp admin sync-blocked-email-domains`
+    (`POST /api/admin/site/registration-blocked-email-domains/sync`) to sync
+    disposable email domains into `site.registration_blocked_email_domains`.
+  - Added `--missing-cash` on `cchp provider-cost ledger` to filter recharge
+    entries missing an actual cash amount.
+
+### Changed
+
+- Updated embedded request and response schemas to match CCHP `v1.0.19.115`,
+  including model catalog soft-delete vs. disable semantics, provider cost
+  summaries and period comparisons, late-usage finance charge adjustments,
+  request log config, and public site config refinements.
+
 ## [v0.2.6] - 2026-12-11
 
 ### Added

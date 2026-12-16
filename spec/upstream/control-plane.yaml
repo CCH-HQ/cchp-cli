@@ -515,6 +515,11 @@ components:
         autoRefreshIntervalMs:
           format: int64
           type: integer
+        cacheCoefficientWarnPercent:
+          format: double
+          maximum: 100
+          minimum: 0
+          type: number
         detailPanelVisible:
           type: boolean
         providerColumnVisible:
@@ -523,6 +528,7 @@ components:
         - autoRefreshIntervalMs
         - providerColumnVisible
         - detailPanelVisible
+        - cacheCoefficientWarnPercent
       type: object
     AccountSecurityView:
       additionalProperties: false
@@ -666,6 +672,7 @@ components:
             - set
             - set_effort
             - set_budget
+            - append
           type: string
         path:
           maxLength: 512
@@ -689,6 +696,8 @@ components:
             - reasoning
             - max_output_tokens
             - image_detail
+            - tools
+            - mcp_servers
             - upstream.header
             - upstream.body
             - upstream.path
@@ -6258,6 +6267,8 @@ components:
             - reasoning
             - max_output_tokens
             - image_detail
+            - tools
+            - mcp_servers
             - path
             - query
           type: string
@@ -10025,6 +10036,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        autoSwitchToCloud:
+          description: 云端价格表收录同名且带默认价格的模型后自动改用云端价格(默认 false);云端价格表已有这样的模型、或来源为 cloud 时不生效
+          type: boolean
         canonicalName:
           description: 模型规范名称(org 内活跃唯一)
           maxLength: 128
@@ -11949,6 +11963,76 @@ components:
       required:
         - type
         - alg
+      type: object
+    CronBatchRunInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CronBatchRunInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        jobIds:
+          description: 要执行的任务 ID
+          items:
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          uniqueItems: true
+      required:
+        - jobIds
+      type: object
+    CronBatchRunOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/CronBatchRunOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        results:
+          description: 按请求顺序的每个任务的结果
+          items:
+            $ref: "#/components/schemas/CronBatchRunResult"
+          type: array
+      required:
+        - results
+      type: object
+    CronBatchRunResult:
+      additionalProperties: false
+      properties:
+        jobId:
+          description: 任务 ID
+          type: string
+        message:
+          description: failed 时的原因
+          type: string
+        outcome:
+          description: started=已开始执行 | queued=已交给 worker / cron 进程 | skipped=未执行(reason) | failed=未能开始(message)
+          enum:
+            - started
+            - queued
+            - skipped
+            - failed
+          type: string
+        reason:
+          description: skipped / failed 的原因:disabled=任务已停用 | running=已有一次运行未结束 | not_found=任务不存在
+          enum:
+            - disabled
+            - running
+            - not_found
+          type: string
+        run:
+          $ref: "#/components/schemas/CronJobRunView"
+          description: 写下的运行记录(started / queued)
+      required:
+        - jobId
+        - outcome
       type: object
     CronJobRunSummaryView:
       additionalProperties: false
@@ -15773,30 +15857,21 @@ components:
             - string
             - "null"
         orgBalance:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
         packageUnrecognized:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
         postpaidOutstanding:
-          type: string
-        quality:
-          enum:
-            - exact
-            - unknown
-          type: string
-        reasons:
-          items:
-            type: string
-          type: array
+          $ref: "#/components/schemas/ProviderCostValue"
         walletBonus:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
         walletCash:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
         walletDebt:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
         walletPostpaidBacked:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
         walletUnknown:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
       required:
         - walletCash
         - walletBonus
@@ -15806,8 +15881,6 @@ components:
         - walletUnknown
         - walletPostpaidBacked
         - walletDebt
-        - quality
-        - reasons
         - asOf
       type: object
     FinanceBusinessSummary:
@@ -15875,6 +15948,68 @@ components:
         - breakage
         - unattributed
       type: object
+    FinanceChargeAdjustmentPackageView:
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+        name:
+          type: string
+        packageId:
+          type: string
+        periodStart:
+          format: date-time
+          type:
+            - string
+            - "null"
+        units:
+          format: int64
+          type: integer
+      required:
+        - packageId
+        - name
+        - kind
+        - units
+        - periodStart
+      type: object
+    FinanceChargeAdjustmentView:
+      additionalProperties: false
+      properties:
+        balanceUnits:
+          format: int64
+          type: integer
+        costDeltaUnits:
+          format: int64
+          type: integer
+        fundingSource:
+          enum:
+            - package
+            - mixed
+            - balance
+            - refund
+          type: string
+        newCostUnits:
+          format: int64
+          type: integer
+        packageUnits:
+          format: int64
+          type: integer
+        packages:
+          items:
+            $ref: "#/components/schemas/FinanceChargeAdjustmentPackageView"
+          type: array
+        previousCostUnits:
+          format: int64
+          type: integer
+      required:
+        - previousCostUnits
+        - newCostUnits
+        - costDeltaUnits
+        - balanceUnits
+        - packageUnits
+        - fundingSource
+        - packages
+      type: object
     FinanceEventDetailOutputBody:
       additionalProperties: false
       properties:
@@ -15885,6 +16020,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        chargeAdjustment:
+          $ref: "#/components/schemas/FinanceChargeAdjustmentView"
+          description: 扣费调整(含迟到用量补扣)的费用变化与套餐/余额拆分;非扣费调整事件为 null
         event:
           $ref: "#/components/schemas/FinanceEventView"
         ledgerTransfers:
@@ -15911,6 +16049,7 @@ components:
         - links
         - ledgerTransfers
         - referralReward
+        - chargeAdjustment
         - metadata
       type: object
     FinanceEventListOutputBody:
@@ -16007,6 +16146,9 @@ components:
           type: string
         organizationName:
           type: string
+        packageUnits:
+          format: int64
+          type: integer
         paidUnits:
           format: int64
           type: integer
@@ -16041,6 +16183,7 @@ components:
         - amountUnits
         - paidUnits
         - grantUnits
+        - packageUnits
         - method
         - payCurrency
         - payAmountMinor
@@ -23579,6 +23722,1080 @@ components:
       required:
         - items
       type: object
+    LuckyAdminDrawListBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyAdminDrawListBody.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/LuckyAdminDrawView"
+          type: array
+        nextCursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+      type: object
+    LuckyAdminDrawView:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyAdminDrawView.json
+          format: uri
+          readOnly: true
+          type: string
+        amountUnits:
+          format: int64
+          type: integer
+        batchId:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        icon:
+          type: string
+        id:
+          type: string
+        ip:
+          type: string
+        kind:
+          type: string
+        prizeId:
+          type: string
+        prizeName:
+          type: string
+        revealSeed:
+          format: int64
+          type: integer
+        revealed:
+          type: boolean
+        riskFlags:
+          items:
+            type: string
+          type: array
+        shortCode:
+          type: string
+        status:
+          enum:
+            - credited
+            - voided
+            - clawed_back
+          type: string
+        tease:
+          enum:
+            - none
+            - near_miss
+          type: string
+        tier:
+          type: string
+        user:
+          $ref: "#/components/schemas/LuckyAdminUserView"
+        voidReason:
+          type:
+            - string
+            - "null"
+      required:
+        - user
+        - ip
+        - riskFlags
+        - voidReason
+        - id
+        - batchId
+        - shortCode
+        - prizeId
+        - prizeName
+        - kind
+        - tier
+        - icon
+        - amountUnits
+        - revealed
+        - tease
+        - revealSeed
+        - status
+        - createdAt
+      type: object
+    LuckyAdminUserView:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        organizationId:
+          type: string
+      required:
+        - id
+        - organizationId
+        - email
+        - name
+      type: object
+    LuckyChanceAdjustInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyChanceAdjustInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        delta:
+          description: 正数补发，负数补扣(不扣成负数)
+          format: int64
+          maximum: 1000
+          minimum: -1000
+          type: integer
+        idempotencyKey:
+          maxLength: 64
+          minLength: 8
+          type: string
+        reason:
+          maxLength: 500
+          minLength: 1
+          type: string
+        targets:
+          items:
+            $ref: "#/components/schemas/LuckyChanceTarget"
+          maxItems: 500
+          minItems: 1
+          type: array
+      required:
+        - targets
+        - delta
+        - reason
+        - idempotencyKey
+      type: object
+    LuckyChanceAdjustOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyChanceAdjustOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        results:
+          items:
+            $ref: "#/components/schemas/LuckyChanceAdjustResultItem"
+          type: array
+      required:
+        - results
+      type: object
+    LuckyChanceAdjustResultItem:
+      additionalProperties: false
+      properties:
+        applied:
+          description: 实际变动(补扣不足时小于请求值)
+          format: int64
+          type: integer
+        chancesAvailable:
+          format: int64
+          type: integer
+        organizationId:
+          type: string
+        userId:
+          type: string
+      required:
+        - organizationId
+        - userId
+        - applied
+        - chancesAvailable
+      type: object
+    LuckyChanceTarget:
+      additionalProperties: false
+      properties:
+        organizationId:
+          maxLength: 64
+          minLength: 1
+          type: string
+        userId:
+          maxLength: 64
+          minLength: 1
+          type: string
+      required:
+        - organizationId
+        - userId
+      type: object
+    LuckyDetailView:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyDetailView.json
+          format: uri
+          readOnly: true
+          type: string
+        chancesAvailable:
+          format: int64
+          type: integer
+        dailyLimit:
+          format: int64
+          type:
+            - integer
+            - "null"
+        description:
+          type: string
+        drawCounts:
+          items:
+            format: int64
+            type: integer
+          type: array
+        drawsToday:
+          format: int64
+          type: integer
+        earn:
+          items:
+            $ref: "#/components/schemas/LuckyEarnHintView"
+          type: array
+        endAt:
+          format: date-time
+          type: string
+        frozen:
+          type: boolean
+        gameType:
+          enum:
+            - wheel
+            - slot
+            - scratch
+            - gacha
+            - flip
+            - vault
+          type: string
+        guarantee:
+          oneOf:
+            - $ref: "#/components/schemas/LuckyGuaranteeView"
+            - type: "null"
+        guaranteePaused:
+          description: 活动开启了 10 连保底，但稀有及以上奖品已抽完或超出剩余预算:10 连暂不可用
+          type: boolean
+        id:
+          type: string
+        maxPrizeUnits:
+          format: int64
+          type: integer
+        name:
+          type: string
+        nextEarn:
+          oneOf:
+            - $ref: "#/components/schemas/LuckyEarnHintView"
+            - type: "null"
+        oddsUpdatedAt:
+          format: date-time
+          type: string
+        prizes:
+          items:
+            $ref: "#/components/schemas/LuckyPrizeView"
+          type: array
+        recentWins:
+          items:
+            $ref: "#/components/schemas/LuckyRecentWinView"
+          type: array
+        slug:
+          type: string
+        startAt:
+          format: date-time
+          type: string
+        status:
+          enum:
+            - scheduled
+            - active
+            - ended
+          type: string
+        tagline:
+          type: string
+        timezone:
+          type: string
+        toastOnGrant:
+          description: 获得次数后在控制台弹出提醒
+          type: boolean
+        unrevealed:
+          items:
+            $ref: "#/components/schemas/LuckyDrawView"
+          type: array
+        unrevealedCount:
+          format: int64
+          type: integer
+        unusedChancesPolicy:
+          enum:
+            - keep
+            - expire
+          type: string
+        walletBanner:
+          description: 钱包余额卡显示未用次数提示条
+          type: boolean
+      required:
+        - description
+        - prizes
+        - earn
+        - drawCounts
+        - oddsUpdatedAt
+        - unusedChancesPolicy
+        - recentWins
+        - unrevealed
+        - frozen
+        - id
+        - slug
+        - name
+        - tagline
+        - gameType
+        - status
+        - startAt
+        - endAt
+        - timezone
+        - chancesAvailable
+        - drawsToday
+        - dailyLimit
+        - maxPrizeUnits
+        - unrevealedCount
+        - toastOnGrant
+        - walletBanner
+      type: object
+    LuckyDrawBatchView:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyDrawBatchView.json
+          format: uri
+          readOnly: true
+          type: string
+        balanceUnits:
+          format: int64
+          type: integer
+        batchId:
+          type: string
+        chancesAvailable:
+          format: int64
+          type: integer
+        draws:
+          items:
+            $ref: "#/components/schemas/LuckyDrawView"
+          type: array
+        drawsToday:
+          format: int64
+          type: integer
+      required:
+        - batchId
+        - draws
+        - chancesAvailable
+        - drawsToday
+        - balanceUnits
+      type: object
+    LuckyDrawInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyDrawInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        activityId:
+          description: 重试找回结果时带上首次请求的活动 ID;活动地址已改指其他活动时拒绝(409),不会在新活动上重新抽奖
+          maxLength: 64
+          type: string
+        count:
+          enum:
+            - 1
+            - 5
+            - 10
+          format: int64
+          type: integer
+        idempotencyKey:
+          maxLength: 64
+          minLength: 8
+          type: string
+      required:
+        - count
+        - idempotencyKey
+      type: object
+    LuckyDrawView:
+      additionalProperties: false
+      properties:
+        amountUnits:
+          format: int64
+          type: integer
+        batchId:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        icon:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        prizeId:
+          type: string
+        prizeName:
+          type: string
+        revealSeed:
+          format: int64
+          type: integer
+        revealed:
+          type: boolean
+        shortCode:
+          type: string
+        status:
+          enum:
+            - credited
+            - voided
+            - clawed_back
+          type: string
+        tease:
+          enum:
+            - none
+            - near_miss
+          type: string
+        tier:
+          type: string
+      required:
+        - id
+        - batchId
+        - shortCode
+        - prizeId
+        - prizeName
+        - kind
+        - tier
+        - icon
+        - amountUnits
+        - revealed
+        - tease
+        - revealSeed
+        - status
+        - createdAt
+      type: object
+    LuckyEarnHintView:
+      additionalProperties: false
+      properties:
+        chances:
+          format: int64
+          type: integer
+        every:
+          format: int64
+          type: integer
+        grantedCount:
+          format: int64
+          type: integer
+        logic:
+          enum:
+            - all
+            - any
+          type: string
+        maxGrants:
+          format: int64
+          type:
+            - integer
+            - "null"
+        requirements:
+          items:
+            $ref: "#/components/schemas/LuckyEarnRequirementView"
+          type: array
+        ruleId:
+          type: string
+        steps:
+          items:
+            $ref: "#/components/schemas/LuckyEarnStepView"
+          type: array
+        window:
+          enum:
+            - activity
+            - daily
+            - weekly
+            - monthly
+          type: string
+      required:
+        - ruleId
+        - every
+        - logic
+        - steps
+        - requirements
+        - chances
+        - window
+        - grantedCount
+      type: object
+    LuckyEarnRequirementView:
+      additionalProperties: false
+      properties:
+        met:
+          type: boolean
+        metric:
+          enum:
+            - recharge_total
+            - recharge_single
+            - recharge_count
+            - spend_total
+            - checkin_days
+            - account_age_days
+            - has_active_package
+          type: string
+        negated:
+          type: boolean
+        op:
+          enum:
+            - gte
+            - lte
+            - eq
+          type: string
+        value:
+          format: int64
+          type: integer
+      required:
+        - metric
+        - op
+        - value
+        - negated
+        - met
+      type: object
+    LuckyEarnStepView:
+      additionalProperties: false
+      properties:
+        current:
+          format: int64
+          type: integer
+        metric:
+          type: string
+        target:
+          format: int64
+          type: integer
+      required:
+        - metric
+        - target
+        - current
+      type: object
+    LuckyFreezeListOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyFreezeListOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/LuckyFreezeView"
+          type: array
+      required:
+        - items
+      type: object
+    LuckyFreezeView:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        reason:
+          type: string
+        user:
+          $ref: "#/components/schemas/LuckyAdminUserView"
+      required:
+        - id
+        - user
+        - reason
+        - createdAt
+      type: object
+    LuckyGuaranteeView:
+      additionalProperties: false
+      properties:
+        count:
+          format: int64
+          type: integer
+        minTier:
+          type: string
+      required:
+        - count
+        - minTier
+      type: object
+    LuckyHistoryBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyHistoryBody.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/LuckyDrawView"
+          type: array
+        nextCursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+      type: object
+    LuckyListOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyListOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        activities:
+          items:
+            $ref: "#/components/schemas/LuckySummaryView"
+          type: array
+      required:
+        - activities
+      type: object
+    LuckyPrizePackageView:
+      additionalProperties: false
+      properties:
+        durationDays:
+          format: int64
+          type: integer
+        grantUnits:
+          format: int64
+          type: integer
+        kind:
+          enum:
+            - usage
+            - time
+          type: string
+        period:
+          enum:
+            - day
+            - week
+            - month
+          type: string
+        periodQuotaUnits:
+          format: int64
+          type: integer
+      required:
+        - kind
+      type: object
+    LuckyPrizeView:
+      additionalProperties: false
+      properties:
+        detail:
+          type: string
+        icon:
+          enum:
+            - coins
+            - cash
+            - gem
+            - coupon
+            - gift
+            - jackpot
+          type: string
+        id:
+          type: string
+        kind:
+          enum:
+            - balance
+            - package
+            - none
+          type: string
+        maxUnits:
+          format: int64
+          type: integer
+        minUnits:
+          format: int64
+          type: integer
+        name:
+          type: string
+        package:
+          $ref: "#/components/schemas/LuckyPrizePackageView"
+        probabilityPpm:
+          description: 公示概率(百万分之一);限量奖品耗尽后其概率按比例并入其余奖品
+          format: int64
+          type: integer
+        stepUnits:
+          format: int64
+          type:
+            - integer
+            - "null"
+        stockRemaining:
+          format: int64
+          type:
+            - integer
+            - "null"
+        tier:
+          enum:
+            - none
+            - common
+            - rare
+            - jackpot
+          type: string
+      required:
+        - id
+        - name
+        - kind
+        - tier
+        - icon
+        - probabilityPpm
+        - minUnits
+        - maxUnits
+      type: object
+    LuckyRecentWinView:
+      additionalProperties: false
+      properties:
+        amountUnits:
+          format: int64
+          type: integer
+        at:
+          format: date-time
+          type: string
+        maskedUser:
+          type: string
+        prizeName:
+          type: string
+        tier:
+          type: string
+      required:
+        - maskedUser
+        - prizeName
+        - tier
+        - amountUnits
+        - at
+      type: object
+    LuckyRiskEventView:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyRiskEventView.json
+          format: uri
+          readOnly: true
+          type: string
+        detectedAt:
+          format: date-time
+          type: string
+        drawIds:
+          items:
+            type: string
+          type: array
+        evidence:
+          type: string
+        id:
+          type: string
+        kind:
+          enum:
+            - shared_ip
+            - velocity
+            - new_account
+          type: string
+        payoutUnits:
+          format: int64
+          type: integer
+        resolution:
+          type:
+            - string
+            - "null"
+        severity:
+          enum:
+            - low
+            - medium
+            - high
+          type: string
+        status:
+          enum:
+            - open
+            - resolved
+            - dismissed
+          type: string
+        userEmails:
+          items:
+            type: string
+          type: array
+        userIds:
+          items:
+            type: string
+          type: array
+      required:
+        - id
+        - kind
+        - severity
+        - userIds
+        - userEmails
+        - drawIds
+        - detectedAt
+        - status
+        - evidence
+        - payoutUnits
+        - resolution
+      type: object
+    LuckyRiskListOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyRiskListOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/LuckyRiskEventView"
+          type: array
+      required:
+        - items
+      type: object
+    LuckyRiskResolveInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyRiskResolveInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        action:
+          enum:
+            - dismiss
+            - freeze_users
+            - void_draws
+          type: string
+        note:
+          maxLength: 500
+          type: string
+      required:
+        - action
+        - note
+      type: object
+    LuckyStatsDayView:
+      additionalProperties: false
+      properties:
+        day:
+          type: string
+        draws:
+          format: int64
+          type: integer
+        participants:
+          format: int64
+          type: integer
+        payoutUnits:
+          format: int64
+          type: integer
+      required:
+        - day
+        - draws
+        - participants
+        - payoutUnits
+      type: object
+    LuckyStatsPrizeView:
+      additionalProperties: false
+      properties:
+        actualPpm:
+          format: int64
+          type: integer
+        count:
+          format: int64
+          type: integer
+        expectedPpm:
+          format: int64
+          type: integer
+        name:
+          type: string
+        payoutUnits:
+          format: int64
+          type: integer
+        prizeId:
+          type: string
+        tier:
+          enum:
+            - none
+            - common
+            - rare
+            - jackpot
+          type: string
+      required:
+        - prizeId
+        - name
+        - tier
+        - count
+        - payoutUnits
+        - expectedPpm
+        - actualPpm
+      type: object
+    LuckyStatsView:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyStatsView.json
+          format: uri
+          readOnly: true
+          type: string
+        activityId:
+          type: string
+        budgetUnits:
+          format: int64
+          type:
+            - integer
+            - "null"
+        chancesGranted:
+          format: int64
+          type: integer
+        chancesUsed:
+          format: int64
+          type: integer
+        daily:
+          items:
+            $ref: "#/components/schemas/LuckyStatsDayView"
+          type: array
+        draws:
+          format: int64
+          type: integer
+        frozen:
+          format: int64
+          type: integer
+        openRiskEvents:
+          format: int64
+          type: integer
+        participants:
+          format: int64
+          type: integer
+        payoutUnits:
+          format: int64
+          type: integer
+        prizes:
+          items:
+            $ref: "#/components/schemas/LuckyStatsPrizeView"
+          type: array
+      required:
+        - activityId
+        - participants
+        - draws
+        - chancesGranted
+        - chancesUsed
+        - payoutUnits
+        - budgetUnits
+        - prizes
+        - daily
+        - openRiskEvents
+        - frozen
+      type: object
+    LuckySummaryView:
+      additionalProperties: false
+      properties:
+        chancesAvailable:
+          format: int64
+          type: integer
+        dailyLimit:
+          format: int64
+          type:
+            - integer
+            - "null"
+        drawsToday:
+          format: int64
+          type: integer
+        endAt:
+          format: date-time
+          type: string
+        gameType:
+          enum:
+            - wheel
+            - slot
+            - scratch
+            - gacha
+            - flip
+            - vault
+          type: string
+        id:
+          type: string
+        maxPrizeUnits:
+          format: int64
+          type: integer
+        name:
+          type: string
+        nextEarn:
+          oneOf:
+            - $ref: "#/components/schemas/LuckyEarnHintView"
+            - type: "null"
+        slug:
+          type: string
+        startAt:
+          format: date-time
+          type: string
+        status:
+          enum:
+            - scheduled
+            - active
+            - ended
+          type: string
+        tagline:
+          type: string
+        timezone:
+          type: string
+        toastOnGrant:
+          description: 获得次数后在控制台弹出提醒
+          type: boolean
+        unrevealedCount:
+          format: int64
+          type: integer
+        walletBanner:
+          description: 钱包余额卡显示未用次数提示条
+          type: boolean
+      required:
+        - id
+        - slug
+        - name
+        - tagline
+        - gameType
+        - status
+        - startAt
+        - endAt
+        - timezone
+        - chancesAvailable
+        - drawsToday
+        - dailyLimit
+        - maxPrizeUnits
+        - unrevealedCount
+        - toastOnGrant
+        - walletBanner
+      type: object
+    LuckyVoidInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LuckyVoidInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        clawback:
+          description: 同时扣回已发放的奖品(余额从钱包扣回,套餐结束)
+          type: boolean
+        reason:
+          maxLength: 500
+          minLength: 1
+          type: string
+      required:
+        - clawback
+        - reason
+      type: object
     MailPreviewInputBody:
       additionalProperties: false
       properties:
@@ -25682,6 +26899,22 @@ components:
         - before
         - after
       type: object
+    ModelCloudAvailabilityOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/ModelCloudAvailabilityOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        available:
+          description: 云端价格表有与 name 同一身份、启用且带默认价格的模型:新建这个名字的本地模型时不提供自动改用云端价格,已有的本地模型可以改用云端价格
+          type: boolean
+      required:
+        - available
+      type: object
     ModelCompatibility:
       additionalProperties: false
       properties:
@@ -25735,6 +26968,9 @@ components:
           items:
             type: string
           type: array
+        responsesAudioInput:
+          description: 模型在 OpenAI Responses API 上读取原生音频输入(input_audio):开启时其它格式的音频可以转换后发往 OpenAI Responses;关闭时不发;不设置时按 CCHP 内置的模型清单判断
+          type: boolean
         strictTools:
           description: 接受 tools[].strict 与 output_config.format
           type: boolean
@@ -26974,12 +28210,19 @@ components:
           format: uri
           readOnly: true
           type: string
+        autoSwitchToCloud:
+          description: 云端价格表收录同名且带默认价格的模型后，这一行原地改为跟随云端价格(模型 ID、白名单与别名不变);只用于组织的本地模型
+          type: boolean
         canonicalName:
           description: 模型规范名称
           type: string
         catalogExtras:
           description: CPT 富元数据原文透传
           type: object
+        cloudAvailable:
+          description: 云端价格表已有同名且带默认价格的模型，而这一行仍用本地价格:可以 PATCH source=cloud 原地改用云端价格(模型 ID、白名单与别名不变)
+          readOnly: true
+          type: boolean
         compatibility:
           $ref: "#/components/schemas/ModelCompatibility"
           description: 模型能力登记:推理方式、effort 档位、工具能力、Auto Mode 服务端审查、特定 beta、thinking 签名约束、已知拒绝字段与缓存 TTL
@@ -26990,6 +28233,10 @@ components:
         createdAt:
           format: date-time
           type: string
+        deletable:
+          description: 本组织可以删除这个模型;false 时只能停用(POST .../disable),停用后可以重新启用(POST .../enable)
+          readOnly: true
+          type: boolean
         displayName:
           description: 模型展示名称
           type: string
@@ -26997,7 +28244,7 @@ components:
           description: 官方文档链接
           type: string
         enabled:
-          description: 是否允许进入路由模型目录(软删=false)
+          description: 是否允许进入路由模型目录;false = 本组织停用(列表 status=disabled)或已删除
           type: boolean
         id:
           description: 模型目录项 ID
@@ -27134,6 +28381,9 @@ components:
         - supportsFile
         - compatibility
         - enabled
+        - deletable
+        - autoSwitchToCloud
+        - cloudAvailable
         - operationsOverridden
         - createdAt
       type: object
@@ -31230,7 +32480,7 @@ components:
           minimum: 0
           type: integer
         successRate:
-          description: 成功率(百分比 0-100,向下取整到两位小数);没有请求时为 null
+          description: 成功率(百分比 0-100,不取整;界面四舍五入显示);没有请求时为 null
           format: double
           maximum: 100
           minimum: 0
@@ -35269,6 +36519,7 @@ components:
             - new_api
             - commandcode
             - opencode
+            - deepseek
             - kimi
             - zhipu
             - minimax
@@ -35407,6 +36658,9 @@ components:
           maxLength: 64
           minLength: 1
           type: string
+        newApiUserId:
+          maxLength: 64
+          type: string
         origin:
           maxLength: 256
           type: string
@@ -35427,6 +36681,11 @@ components:
           type: string
         thresholds:
           $ref: "#/components/schemas/ProviderCostThresholds"
+        token:
+          description: 账户令牌;与账户在同一个事务里保存
+          maxLength: 4096
+          type: string
+          writeOnly: true
         unitLabel:
           maxLength: 16
           minLength: 1
@@ -35445,9 +36704,18 @@ components:
           format: date
           type: string
         inflow:
-          type: string
+          description: 这一天记入的充值、赠送与调整(上游单位);没有单一单位时为 null
+          type:
+            - string
+            - "null"
+        unit:
+          description: 这一天整天生效的单位;这一天里单位改变或未知时为 null
+          type:
+            - string
+            - "null"
       required:
         - date
+        - unit
         - consumption
         - inflow
       type: object
@@ -35582,6 +36850,11 @@ components:
             - "null"
         primary:
           $ref: "#/components/schemas/ProviderCostReading"
+        rateUnit:
+          description: 日均消耗所用的单位(最近一次主来源读数的单位);没有日均消耗时为 null
+          type:
+            - string
+            - "null"
         runwayDays:
           $ref: "#/components/schemas/ProviderCostValue"
         shared:
@@ -35622,6 +36895,7 @@ components:
         - fallback
         - burnPerDay
         - runwayDays
+        - rateUnit
         - unitPrice
         - days
         - lastPrimaryOkAt
@@ -35760,7 +37034,9 @@ components:
       additionalProperties: false
       properties:
         available:
-          type: string
+          type:
+            - string
+            - "null"
         credits:
           description: 可用额度按采购单价折算的积分;未定价时为 null
           type:
@@ -35782,9 +37058,14 @@ components:
             - manual
           type: string
         total:
-          type: string
+          type:
+            - string
+            - "null"
         unit:
           type: string
+        unlimited:
+          description: 上游余额不限额(这时 available 与 total 为 null)
+          type: boolean
       required:
         - unit
         - available
@@ -35959,6 +37240,9 @@ components:
           type:
             - string
             - "null"
+        reason:
+          description: 失败或不支持的原因码
+          type: string
         state:
           enum:
             - ok
@@ -36219,6 +37503,34 @@ components:
         - occurredAt
         - credits
       type: object
+    ProviderCostLedgerCounts:
+      additionalProperties: false
+      properties:
+        conflict:
+          description: 待合并的流水
+          format: int64
+          minimum: 0
+          type: integer
+        estimated:
+          description: 待确认的系统发现流水
+          format: int64
+          minimum: 0
+          type: integer
+        missingCash:
+          description: 没有填写实付的充值
+          format: int64
+          minimum: 0
+          type: integer
+        total:
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - total
+        - estimated
+        - conflict
+        - missingCash
+      type: object
     ProviderCostLedgerCreate:
       additionalProperties: false
       properties:
@@ -36291,6 +37603,11 @@ components:
           $ref: "#/components/schemas/ProviderCostActor"
         credits:
           $ref: "#/components/schemas/ProviderCostValue"
+        editableFields:
+          description: 现在可以修改的字段,由服务端决定
+          items:
+            type: string
+          type: array
         evidence:
           enum:
             - manual
@@ -36322,7 +37639,10 @@ components:
           minimum: 1
           type: integer
         unit:
-          type: string
+          description: 流水时刻生效的单位;未知时为 null
+          type:
+            - string
+            - "null"
         updatedAt:
           format: date-time
           type: string
@@ -36346,6 +37666,7 @@ components:
         - note
         - upstreamValue
         - linkCandidates
+        - editableFields
         - revision
         - createdAt
         - updatedAt
@@ -36378,6 +37699,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        counts:
+          $ref: "#/components/schemas/ProviderCostLedgerCounts"
+          description: 本次查询的区间与筛选条件下(不分页)的条数
         coverage:
           $ref: "#/components/schemas/ProviderCostCoverage"
         from:
@@ -36435,6 +37759,9 @@ components:
           type: string
         before:
           $ref: "#/components/schemas/ProviderCostLedgerSnapshot"
+        ip:
+          description: 修改者的客户端 IP;只返回给在组织里持有 audit:read 的读取者;系统修改没有
+          type: string
         revision:
           format: int64
           minimum: 1
@@ -36627,6 +37954,20 @@ components:
       required:
         - quality
       type: object
+    ProviderCostMember:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+        userId:
+          type: string
+      required:
+        - userId
+        - name
+        - email
+      type: object
     ProviderCostMonitoring:
       additionalProperties: false
       properties:
@@ -36637,6 +37978,9 @@ components:
           type: integer
         enabled:
           type: boolean
+        heldReason:
+          description: 上游读取被整体暂停的原因码(shared_budget_unavailable:没有可用的共享出站额度);没有暂停时不返回
+          type: string
         pollIntervalMinutes:
           format: int64
           maximum: 1440
@@ -36669,6 +38013,8 @@ components:
         from:
           format: date
           type: string
+        previous:
+          $ref: "#/components/schemas/ProviderCostPeriodComparison"
         providers:
           items:
             $ref: "#/components/schemas/ProviderCostOverviewProvider"
@@ -36816,9 +38162,36 @@ components:
           type: string
         revenue:
           type: string
+        unpriced:
+          description: 未完成时段里没有单价、不在 cost 里的上游额度;没有 provider_cost:read 时不返回
+          items:
+            $ref: "#/components/schemas/ProviderCostUnitAmount"
+          type: array
       required:
         - billed
         - revenue
+      type: object
+    ProviderCostPeriodComparison:
+      additionalProperties: false
+      properties:
+        cost:
+          $ref: "#/components/schemas/ProviderCostValue"
+        from:
+          format: date
+          type: string
+        profit:
+          $ref: "#/components/schemas/ProviderCostValue"
+        revenue:
+          $ref: "#/components/schemas/ProviderCostValue"
+        to:
+          format: date
+          type: string
+      required:
+        - from
+        - to
+        - revenue
+        - cost
+        - profit
       type: object
     ProviderCostPeriodTotals:
       additionalProperties: false
@@ -37066,7 +38439,9 @@ components:
       additionalProperties: false
       properties:
         available:
-          type: string
+          type:
+            - string
+            - "null"
         credits:
           type:
             - string
@@ -37088,11 +38463,22 @@ components:
           format: date-time
           type: string
         total:
-          type: string
+          type:
+            - string
+            - "null"
+        unit:
+          description: 读数的单位(读数时刻生效的单位);未知时为 null
+          type:
+            - string
+            - "null"
+        unlimited:
+          description: 上游余额不限额(这时 available 与 total 为 null)
+          type: boolean
       required:
         - available
         - frozen
         - total
+        - unit
         - credits
         - readAt
         - method
@@ -37126,6 +38512,11 @@ components:
           type: string
         defaultAudience:
           type: boolean
+        eligible:
+          description: 可以指定为接收人的成员:本组织的活跃成员并持有 provider_cost:read
+          items:
+            $ref: "#/components/schemas/ProviderCostMember"
+          type: array
         recipients:
           items:
             $ref: "#/components/schemas/ProviderCostRecipient"
@@ -37133,6 +38524,7 @@ components:
       required:
         - defaultAudience
         - recipients
+        - eligible
       type: object
     ProviderCostRecipientsUpdate:
       additionalProperties: false
@@ -37165,6 +38557,9 @@ components:
           type:
             - string
             - "null"
+        date:
+          format: date
+          type: string
         quality:
           enum:
             - exact
@@ -37179,8 +38574,11 @@ components:
           minimum: 0
           type: integer
         unit:
-          type: string
+          type:
+            - string
+            - "null"
       required:
+        - date
         - accountId
         - accountName
         - unit
@@ -37260,7 +38658,10 @@ components:
         suggestion:
           $ref: "#/components/schemas/ProviderCostReconcileSuggestion"
         unit:
-          type: string
+          description: 这一天整天生效的单位;这一天里单位改变或未知时为 null
+          type:
+            - string
+            - "null"
         upstream:
           type:
             - string
@@ -37366,12 +38767,12 @@ components:
         billed:
           type: string
         cost:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
         originDate:
           format: date
           type: string
         revenue:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
       required:
         - originDate
         - billed
@@ -37383,13 +38784,13 @@ components:
         billed:
           type: string
         cost:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
         items:
           items:
             $ref: "#/components/schemas/ProviderCostRevisionItem"
           type: array
         revenue:
-          type: string
+          $ref: "#/components/schemas/ProviderCostValue"
       required:
         - billed
         - revenue
@@ -37463,12 +38864,18 @@ components:
             - adjustment
             - stocktake
           type: string
+        unit:
+          description: 流水时刻生效的单位;未知时为 null
+          type:
+            - string
+            - "null"
       required:
         - at
         - entryId
         - kind
         - evidence
         - credits
+        - unit
       type: object
     ProviderCostSeriesPoint:
       additionalProperties: false
@@ -37477,7 +38884,9 @@ components:
           format: date-time
           type: string
         available:
-          type: string
+          type:
+            - string
+            - "null"
         consumption:
           $ref: "#/components/schemas/ProviderCostValue"
         frozen:
@@ -37497,7 +38906,17 @@ components:
           format: int64
           type: integer
         total:
-          type: string
+          type:
+            - string
+            - "null"
+        unit:
+          description: 读数的单位;未知时为 null
+          type:
+            - string
+            - "null"
+        unlimited:
+          description: 上游余额不限额(这时 available 与 total 为 null)
+          type: boolean
       required:
         - at
         - available
@@ -37505,6 +38924,7 @@ components:
         - total
         - method
         - segment
+        - unit
         - consumption
       type: object
     ProviderCostSettings:
@@ -37521,6 +38941,8 @@ components:
           items:
             $ref: "#/components/schemas/ProviderCostAccountSettings"
           type: array
+        defaults:
+          $ref: "#/components/schemas/ProviderCostSettingsDefaults"
         keys:
           items:
             $ref: "#/components/schemas/ProviderCostKeyAssignment"
@@ -37535,8 +38957,28 @@ components:
         - providerId
         - providerName
         - monitoring
+        - defaults
         - accounts
         - keys
+      type: object
+    ProviderCostSettingsDefaults:
+      additionalProperties: false
+      properties:
+        pollIntervalMinutes:
+          description: 全局读取间隔;供应商的读取间隔为 null 时使用
+          format: int64
+          maximum: 1440
+          minimum: 15
+          type: integer
+        runwayDays:
+          description: 组织的可用天数告警阈值;0 表示关闭可用天数告警;账户的阈值为 null 时使用
+          format: int64
+          maximum: 365
+          minimum: 0
+          type: integer
+      required:
+        - pollIntervalMinutes
+        - runwayDays
       type: object
     ProviderCostSettingsUpdate:
       additionalProperties: false
@@ -37666,6 +39108,10 @@ components:
             - string
             - "null"
         scope:
+          enum:
+            - account
+            - key
+            - site
           type:
             - string
             - "null"
@@ -37673,6 +39119,9 @@ components:
           type:
             - string
             - "null"
+        unlimited:
+          description: 上游余额不限额(这时 available 为 null)
+          type: boolean
       required:
         - ok
         - reason
@@ -37730,7 +39179,7 @@ components:
             - string
             - "null"
         runwayDays:
-          description: 可用天数低于它时告警;null 使用组织设置
+          description: 可用天数低于它时告警;null 跟随组织设置(组织设置为 0 时不告警)
           format: int64
           maximum: 365
           minimum: 1
@@ -37805,6 +39254,11 @@ components:
           format: int64
           minimum: 0
           type: integer
+        unit:
+          description: 这些单价所对的上游单位(现在生效的单位);未知时为 null
+          type:
+            - string
+            - "null"
         unknownCashCredits:
           type: string
         unknownCashRows:
@@ -37819,6 +39273,7 @@ components:
         - measuredRows
         - unknownCashRows
         - unknownCashCredits
+        - unit
       type: object
     ProviderCostUnitPriceInput:
       additionalProperties: false
@@ -38781,6 +40236,7 @@ components:
             - new_api
             - commandcode
             - opencode
+            - deepseek
             - kimi
             - zhipu
             - minimax
@@ -40817,6 +42273,8 @@ components:
           type: boolean
         searchIndexing:
           type: boolean
+        statusPageAuthenticatedSidebar:
+          type: boolean
         statusPageEnabled:
           type: boolean
         systemName:
@@ -40841,6 +42299,7 @@ components:
         - registrationSkipEmailVerification
         - modelsPageEnabled
         - statusPageEnabled
+        - statusPageAuthenticatedSidebar
         - customAvatarEnabled
         - homepage
         - terms
@@ -40934,13 +42393,19 @@ components:
         metricsVisible:
           description: 是否公开首字时间、输出速度、任务平均耗时与缓存系数(status_page.metrics_visible);关闭时 ttftMs / tps / taskDurationMs / cacheCoefficient 恒为 null
           type: boolean
+        rpmVisible:
+          description: 是否在状态页展示实时请求速率(RPM)曲线(status_page.rpm_visible,默认开启)
+          type: boolean
         summary:
           $ref: "#/components/schemas/PublicStatusMetrics"
-          description: 总体状态:总览为全部分组的真实流量(一个请求只计一次,含所有模型),分组页为该分组全部模型的合计
+          description: 总体状态:总览为观看者能看到的分组各自合计之和(跨分组 failover 的请求在每个经过的可见分组各计一次),分组页为该分组全部模型的合计
         topModels:
           description: 每个分组最多展示的模型数(status_page.top_models)
           format: int64
           type: integer
+        tpmVisible:
+          description: 是否在状态页展示实时 Token 速率(TPM)曲线(status_page.tpm_visible,默认开启)
+          type: boolean
         tpsBasis:
           description: 输出速度的计时起点(routing.tps_timing_basis):ttfb 从首个上游字节起算,ttft 从首个有效内容起算;tps 只汇总该口径下记录的请求
           enum:
@@ -40968,6 +42433,8 @@ components:
         - windowEnd
         - topModels
         - metricsVisible
+        - rpmVisible
+        - tpmVisible
         - tpsBasis
         - summary
         - groups
@@ -41060,7 +42527,7 @@ components:
           format: int64
           type: integer
         successRate:
-          description: 成功率(百分比 0-100,向下取整到两位小数);没有请求时为 null
+          description: 成功率(百分比 0-100,不取整;界面四舍五入显示);没有请求时为 null
           format: double
           type:
             - number
@@ -43772,7 +45239,7 @@ components:
             type: string
           type: array
         state_in:
-          description: billing_attempt 态白名单(默认 6 个可 reprice 态)
+          description: billing_attempt 态白名单(仅已入账的 posted/settled/disputed;默认全部 3 态)
           items:
             type: string
           type: array
@@ -49183,6 +50650,63 @@ components:
         - syncedCount
         - canceledCount
       type: object
+    SyncRegistrationBlockedEmailDomainsRequest:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/SyncRegistrationBlockedEmailDomainsRequest.json
+          format: uri
+          readOnly: true
+          type: string
+        mode:
+          description: 同步模式:merge(默认)将上游域名并入现有黑名单(保留自定义域名与通配符);replace 用上游列表替换现有黑名单
+          enum:
+            - merge
+            - replace
+          type: string
+      type: object
+    SyncRegistrationBlockedEmailDomainsResponse:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/SyncRegistrationBlockedEmailDomainsResponse.json
+          format: uri
+          readOnly: true
+          type: string
+        added:
+          description: 本次相对原有黑名单新增的域名数
+          format: int64
+          minimum: 0
+          type: integer
+        fetched:
+          description: 从上游列表解析出的有效域名数
+          format: int64
+          minimum: 0
+          type: integer
+        skipped:
+          description: 上游列表中因格式无效而跳过的非空行数
+          format: int64
+          minimum: 0
+          type: integer
+        sourceUrl:
+          description: 本次同步拉取的上游列表地址
+          type: string
+        total:
+          description: 同步发布后黑名单中的域名总数
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - total
+        - added
+        - fetched
+        - skipped
+        - sourceUrl
+      type: object
     SystemAboutView:
       additionalProperties: false
       properties:
@@ -52559,6 +54083,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        autoSwitchToCloud:
+          description: 云端价格表收录同名且带默认价格的模型后自动改用云端价格;云端价格表已有这样的模型、或这一行改为跟随云端时不生效(清除)。只给出这个字段时只改这个标记，来源与价格不变
+          type: boolean
         compatibility:
           $ref: "#/components/schemas/ModelCompatibility"
           description: 模型能力登记;给出时整体替换原登记
@@ -52609,6 +54136,9 @@ components:
           maxLength: 64
           minLength: 1
           type: string
+        requirePricedCloud:
+          description: 与 source=cloud 一起给出 true 时，云端价格表必须有同名、启用且带默认价格的模型，否则返回 409 model_cloud_price_unavailable 且不做改动;省略 = false
+          type: boolean
         source:
           description: 模型目录来源
           enum:
@@ -53470,7 +55000,7 @@ components:
           description: status 不是 ok 时的原因码
           type: string
         source:
-          description: 给出余额的来源:custom = 密钥的 balance_query_url;cchp / sub2api / new_api = 上游中转;commandcode = Command Code 账户积分接口;opencode = OpenCode Go 订阅用量接口;kimi / zhipu / minimax = Kimi For Coding、智谱 GLM(Z.ai)、MiniMax 编程套餐的额度接口;billing = OpenAI 兼容 billing 接口
+          description: 给出余额的来源:custom = 密钥的 balance_query_url;cchp / sub2api / new_api = 上游中转;commandcode = Command Code 账户积分接口;opencode = OpenCode Go 订阅用量接口;deepseek = DeepSeek 官方余额接口;kimi / zhipu / minimax = Kimi For Coding、智谱 GLM(Z.ai)、MiniMax 编程套餐的额度接口;billing = OpenAI 兼容 billing 接口
           enum:
             - custom
             - cchp
@@ -53478,6 +55008,7 @@ components:
             - new_api
             - commandcode
             - opencode
+            - deepseek
             - kimi
             - zhipu
             - minimax
@@ -56205,6 +57736,7 @@ components:
             - xhigh
             - max
             - auto
+            - persistent
           type:
             - string
             - "null"
@@ -56663,6 +58195,7 @@ components:
             - xhigh
             - max
             - auto
+            - persistent
           type:
             - string
             - "null"
@@ -70780,13 +72313,13 @@ paths:
               - priced
               - unpriced
             type: string
-        - description: 按启用状态筛选;all=含停用行
+        - description: 按启用状态筛选:enabled=可用模型,disabled=本组织停用的模型;all=两者(已删除的模型不列出)
           explode: false
           in: query
           name: status
           schema:
             default: all
-            description: 按启用状态筛选;all=含停用行
+            description: 按启用状态筛选:enabled=可用模型,disabled=本组织停用的模型;all=两者(已删除的模型不列出)
             enum:
               - all
               - enabled
@@ -70923,6 +72456,49 @@ paths:
       summary: 创建模型目录项
       tags:
         - models
+  /api/account/orgs/{orgId}/models/cloud-availability:
+    get:
+      description: 按模型身份(忽略大小写与标点)查询云端价格表有没有同名、启用且带默认价格的模型。available=true 时新建这个名字的本地模型不提供自动改用云端价格，已有的本地模型可以改用云端价格(PATCH source=cloud)。本组织的同名模型不影响结果。需要 provider:read 权限(org scope)。
+      operationId: getModelCloudAvailability
+      parameters:
+        - description: 组织 ID(与 Identity 一致)
+          in: path
+          name: orgId
+          required: true
+          schema:
+            description: 组织 ID(与 Identity 一致)
+            type: string
+        - description: 模型名称;按模型身份比较(忽略大小写与标点)
+          explode: false
+          in: query
+          name: name
+          required: true
+          schema:
+            description: 模型名称;按模型身份比较(忽略大小写与标点)
+            maxLength: 128
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelCloudAvailabilityOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 查询模型名称在云端价格表中有没有可用价格
+      tags:
+        - models
   /api/account/orgs/{orgId}/models/match-upstream:
     post:
       description: 把供应商上游 /models 返回的名字解析到 org∪global 模型目录(精确优先,其次 vendor 前缀等价;优先级 org 别名 → 全局别名 → 带价 org 规范名 → 全局规范名 → 无价 org 规范名;启用模型都未命中时匹配已禁用的全局模型,不登记重复副本),并标记是否存在默认层价格与命中模型是否启用。registerUnpriced=true 时仍未命中的名字登记为本组织本地模型。需要 provider:write 权限(org scope)。
@@ -71034,7 +72610,7 @@ paths:
         - providers
   /api/account/orgs/{orgId}/models/{modelId}:
     delete:
-      description: 软删除:置 enabled=false,物理行保留(列表仍可见)。全局模型跨 org 写 → 403。需要 provider:write 权限(org scope)。
+      description: 删除本组织的模型(软删:置 enabled=false,物理行保留，模型列表不再列出)。云端价格表提供的模型(全局模型与跟随它的云端组织模型，响应字段 deletable=false)不能删除，返回 409 model_not_deletable,改用 POST .../disable 停用。需要 provider:write 权限(org scope)。
       operationId: deleteModel
       parameters:
         - description: 组织 ID(与 Identity 一致)
@@ -71065,7 +72641,7 @@ paths:
         - bearerUserSession: []
         - managementBearer: []
         - apiKeySession: []
-      summary: 软删除模型目录项(enabled=false,移出路由模型目录)
+      summary: 删除本组织的模型
       tags:
         - models
     get:
@@ -71108,7 +72684,7 @@ paths:
       tags:
         - models
     patch:
-      description: 部分更新本组织的模型目录项。修改全局模板时，在组织副本上冻结当前价格并更新字段。切回 cloud 时，同一组织模型 ID 恢复跟随模板，响应返回本组织模型。需要 provider:write 权限(org scope)。
+      description: 部分更新本组织的模型目录项。修改全局模板时，在组织副本上冻结当前价格并更新字段。切回 cloud 时，同一组织模型 ID 恢复跟随模板，响应返回本组织模型;同时给出 requirePricedCloud=true 时云端价格表已没有同名带价模型则返回 409 model_cloud_price_unavailable,模型不变。只给出 autoSwitchToCloud 时只改自动改用云端价格的标记。需要 provider:write 权限(org scope)。
       operationId: updateModel
       parameters:
         - description: 组织 ID(与 Identity 一致)
@@ -71278,6 +72854,86 @@ paths:
         - managementBearer: []
         - apiKeySession: []
       summary: 删除指向该模型的本组织别名
+      tags:
+        - models
+  /api/account/orgs/{orgId}/models/{modelId}/disable:
+    post:
+      description: 在本组织停用模型:模型不能再调用，也不出现在模型选择、搜索与模型列表 API 中;模型管理以 status=disabled 列出它，可以重新启用(POST .../enable)。停用全局模型时在本组织建一行同一身份的停用模型，其他组织不受影响。价格表同步不会重新启用它。已停用时原样返回。需要 provider:write 权限(org scope)。
+      operationId: disableModel
+      parameters:
+        - description: 组织 ID(与 Identity 一致)
+          in: path
+          name: orgId
+          required: true
+          schema:
+            description: 组织 ID(与 Identity 一致)
+            type: string
+        - description: 模型目录项 ID
+          in: path
+          name: modelId
+          required: true
+          schema:
+            description: 模型目录项 ID
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 在本组织停用模型
+      tags:
+        - models
+  /api/account/orgs/{orgId}/models/{modelId}/enable:
+    post:
+      description: 重新启用本组织停用的模型(模型 ID 不变),模型重新可以调用并出现在模型选择与搜索中;还没有价格的行取同名全局模型的当前价格。本组织已有同名的启用模型或同名的启用别名时返回 409。已启用时原样返回。需要 provider:write 权限(org scope)。
+      operationId: enableModel
+      parameters:
+        - description: 组织 ID(与 Identity 一致)
+          in: path
+          name: orgId
+          required: true
+          schema:
+            description: 组织 ID(与 Identity 一致)
+            type: string
+        - description: 模型目录项 ID
+          in: path
+          name: modelId
+          required: true
+          schema:
+            description: 模型目录项 ID
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 在本组织重新启用模型
       tags:
         - models
   /api/account/orgs/{orgId}/models/{modelId}/pricing:
@@ -76587,7 +78243,7 @@ paths:
         - provider-keys
   /api/account/orgs/{orgId}/providers/keys/upstream/fetch:
     post:
-      description: 读取一组密钥的上游余额与 / 或分组倍率。余额来源依次为密钥的 balance_query_url、Command Code(api.commandcode.ai 的 /alpha/billing/credits)、OpenCode Go(opencode.ai 的 /zen/go/v1/usage)、编程套餐的额度接口(Kimi For Coding、智谱 GLM / Z.ai、MiniMax,按官方主机识别)、CCHP(/v1/cchp/account)、sub2api(/v1/usage)、new-api(供应商配置了管理令牌时)、OpenAI 兼容 billing 接口;分组倍率来自 CCHP(/v1/cchp/account)、sub2api(/v1/sub2api/billing)与 new-api。供应商没有配置管理令牌时读公开的 /api/status 识别 new-api 系列站点,识别到时余额与倍率的原因码是 new_api_management_token_missing(余额仍读 billing 接口)。记录结果、按余额设置暂停 / 解除调度并发布 provider_key.upstream_updated 事件;倍率不写入,由 apply 端点确认后写入。业务流限流 provider.key.upstream_fetch = 10 次 / 分钟 / 用户。需要 provider_key:write 权限(org scope)。
+      description: 读取一组密钥的上游余额与 / 或分组倍率。余额来源依次为密钥的 balance_query_url、Command Code(api.commandcode.ai 的 /alpha/billing/credits)、OpenCode Go(opencode.ai 的 /zen/go/v1/usage)、DeepSeek(api.deepseek.com 的 /user/balance)、编程套餐的额度接口(Kimi For Coding、智谱 GLM / Z.ai、MiniMax,按官方主机识别)、CCHP(/v1/cchp/account)、sub2api(/v1/usage)、new-api(供应商配置了管理令牌时)、OpenAI 兼容 billing 接口;分组倍率来自 CCHP(/v1/cchp/account)、sub2api(/v1/sub2api/billing)与 new-api。供应商没有配置管理令牌时读公开的 /api/status 识别 new-api 系列站点,识别到时余额与倍率的原因码是 new_api_management_token_missing(余额仍读 billing 接口)。记录结果、按余额设置暂停 / 解除调度并发布 provider_key.upstream_updated 事件;倍率不写入,由 apply 端点确认后写入。业务流限流 provider.key.upstream_fetch = 10 次 / 分钟 / 用户。需要 provider_key:write 权限(org scope)。
       operationId: fetchProviderKeysUpstream
       parameters:
         - description: 组织 ID
@@ -77669,6 +79325,13 @@ paths:
               - estimated
               - conflict
             type: string
+        - description: 只返回没有填写实付的充值
+          explode: false
+          in: query
+          name: missingCash
+          schema:
+            description: 只返回没有填写实付的充值
+            type: boolean
         - description: 上一页响应的 nextCursor
           explode: false
           in: query
@@ -79072,7 +80735,7 @@ paths:
         - provider-keys
   /api/account/orgs/{orgId}/providers/{providerId}/keys/{keyId}/balance:
     get:
-      description: 按自定义 balance_query_url、Command Code(api.commandcode.ai 的 /alpha/billing/credits)、OpenCode Go(opencode.ai 的 /zen/go/v1/usage)、编程套餐的额度接口(Kimi For Coding、智谱 GLM / Z.ai、MiniMax,按官方主机识别)、CCHP、sub2api、New API(供应商配置了管理令牌时)、OpenAI 兼容 billing 顺序查询上游余额(与定时任务 upstream_probe 同一实现);结果缓存 30 秒,并记入密钥的上游状态。没有可用的余额来源时返回 200 与 status=unsupported、reason(如 billing_unit_unknown、billing_mode_unknown);某个来源读取失败时返回 502 provider_key_balance_query_failed(30248),params.source 与 params.reason 给出来源与原因码。自动获取余额的开关与供应商 / 密钥名单(upstream_probe.balance.*)限制自动读取:不带 refresh 的读取(控制台余额徽标的自动刷新)对不参与的密钥返回 status=not_tracked,不访问上游;refresh=true 是管理员显式读取,不受开关与名单限制。
+      description: 按自定义 balance_query_url、Command Code(api.commandcode.ai 的 /alpha/billing/credits)、OpenCode Go(opencode.ai 的 /zen/go/v1/usage)、DeepSeek(api.deepseek.com 的 /user/balance)、编程套餐的额度接口(Kimi For Coding、智谱 GLM / Z.ai、MiniMax,按官方主机识别)、CCHP、sub2api、New API(供应商配置了管理令牌时)、OpenAI 兼容 billing 顺序查询上游余额(与定时任务 upstream_probe 同一实现);结果缓存 30 秒,并记入密钥的上游状态。没有可用的余额来源时返回 200 与 status=unsupported、reason(如 billing_unit_unknown、billing_mode_unknown);某个来源读取失败时返回 502 provider_key_balance_query_failed(30248),params.source 与 params.reason 给出来源与原因码。自动获取余额的开关与供应商 / 密钥名单(upstream_probe.balance.*)限制自动读取:不带 refresh 的读取(控制台余额徽标的自动刷新)对不参与的密钥返回 status=not_tracked,不访问上游;refresh=true 是管理员显式读取,不受开关与名单限制。
       operationId: getProviderKeyBalance
       parameters:
         - description: 组织 ID
@@ -83308,6 +84971,241 @@ paths:
       summary: 吊销当前用户的指定会话
       tags:
         - account-security
+  /api/account/status/groups:
+    get:
+      description: 与 getStatusGroups 相同的内容与设置门控,可见分组按调用方求值:status_page.public_components 手动选择了分组时与匿名端点相同;没有手动选择时,调用方是状态组织的有效成员则列出他能用的分组(所属团队各自求值后取并集,不属于任何团队时按组织的分组开关),否则与匿名端点相同(组织默认团队能用的分组)。总体状态是他能看到的分组各自合计之和。响应不缓存(private, no-store)。
+      operationId: getAccountStatusGroups
+      parameters:
+        - description: 历史窗口:24h(15 分钟一桶)或 72h(2 小时一桶)
+          explode: false
+          in: query
+          name: window
+          schema:
+            default: 24h
+            description: 历史窗口:24h(15 分钟一桶)或 72h(2 小时一桶)
+            enum:
+              - 24h
+              - 72h
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicStatusBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Service Unavailable
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 状态页:登录用户可见分组的可用性历史
+      tags:
+        - usage
+  /api/account/status/groups/{groupSlug}:
+    get:
+      description: 与 getAccountStatusGroups 相同的内容,只含一个分组(groups 恰好一项)。分组不存在或调用方看不到时返回 404。响应不缓存(private, no-store)。
+      operationId: getAccountStatusGroup
+      parameters:
+        - description: 分组标签
+          in: path
+          name: groupSlug
+          required: true
+          schema:
+            description: 分组标签
+            maxLength: 64
+            minLength: 1
+            type: string
+        - description: 历史窗口:24h(15 分钟一桶)或 72h(2 小时一桶)
+          explode: false
+          in: query
+          name: window
+          schema:
+            default: 24h
+            description: 历史窗口:24h(15 分钟一桶)或 72h(2 小时一桶)
+            enum:
+              - 24h
+              - 72h
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicStatusBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Service Unavailable
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 状态页:登录用户可见的单个分组的可用性历史
+      tags:
+        - usage
+  /api/account/status/groups/{groupSlug}/performance:
+    get:
+      description: 与 getStatusGroupModelPerformance 相同的内容,访问规则与 getAccountStatusGroup 相同:分组必须是调用方能看到的分组,模型必须在该分组展示的模型列表里,否则返回 404。响应不缓存(private, no-store)。
+      operationId: getAccountStatusGroupModelPerformance
+      parameters:
+        - description: 分组标签
+          in: path
+          name: groupSlug
+          required: true
+          schema:
+            description: 分组标签
+            maxLength: 64
+            minLength: 1
+            type: string
+        - description: 客户端请求的模型名(可能含 /,所以用查询参数传递)
+          explode: false
+          in: query
+          name: model
+          required: true
+          schema:
+            description: 客户端请求的模型名(可能含 /,所以用查询参数传递)
+            maxLength: 256
+            minLength: 1
+            type: string
+        - description: 用户所在列表的窗口:模型必须在该窗口的前 N 个模型里
+          explode: false
+          in: query
+          name: window
+          schema:
+            default: 24h
+            description: 用户所在列表的窗口:模型必须在该窗口的前 N 个模型里
+            enum:
+              - 24h
+              - 72h
+            type: string
+        - description: 时间范围:6h(5 分钟一桶)、24h(15 分钟一桶)或 7d(1 小时一桶)
+          explode: false
+          in: query
+          name: range
+          schema:
+            default: 24h
+            description: 时间范围:6h(5 分钟一桶)、24h(15 分钟一桶)或 7d(1 小时一桶)
+            enum:
+              - 6h
+              - 24h
+              - 7d
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusModelPerformanceBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Service Unavailable
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 状态页:登录用户可见分组里一个模型的性能历史
+      tags:
+        - usage
   /api/account/system-health:
     get:
       description: 全平台过去 60s 客户端请求的聚合:请求数、token 数、错误率与时延中位数,不含组织、用户、供应商或请求标识。平台管理员始终可读;其他身份需要 console.system_health.visible_to_non_admins 开启,关闭时返回 403。需要 system_health:read 权限(org scope)。
@@ -86892,6 +88790,189 @@ paths:
       summary: 钱包总览
       tags:
         - wallet
+  /api/account/wallet/activities:
+    get:
+      operationId: listWalletLuckyActivities
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyListOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 钱包抽奖活动列表
+      tags:
+        - wallet
+  /api/account/wallet/activities/{slug}:
+    get:
+      operationId: getWalletLuckyActivity
+      parameters:
+        - description: 抽奖活动的分享路径段
+          in: path
+          name: slug
+          required: true
+          schema:
+            description: 抽奖活动的分享路径段
+            pattern: ^[a-z0-9][a-z0-9-]{1,62}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyDetailView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 钱包抽奖活动详情
+      tags:
+        - wallet
+  /api/account/wallet/activities/{slug}/draws:
+    get:
+      operationId: listWalletLuckyDraws
+      parameters:
+        - description: 抽奖活动的分享路径段
+          in: path
+          name: slug
+          required: true
+          schema:
+            description: 抽奖活动的分享路径段
+            pattern: ^[a-z0-9][a-z0-9-]{1,62}$
+            type: string
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            maxLength: 512
+            type: string
+        - description: 网络中断后按幂等键找回本次抽奖结果
+          explode: false
+          in: query
+          name: idempotencyKey
+          schema:
+            description: 网络中断后按幂等键找回本次抽奖结果
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyHistoryBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 本人的抽奖记录
+      tags:
+        - wallet
+    post:
+      operationId: createWalletLuckyDraw
+      parameters:
+        - description: 抽奖活动的分享路径段
+          in: path
+          name: slug
+          required: true
+          schema:
+            description: 抽奖活动的分享路径段
+            pattern: ^[a-z0-9][a-z0-9-]{1,62}$
+            type: string
+        - description: 人机验证 proof(活动开启人机验证时携带)
+          in: header
+          name: X-CCH-Challenge-Proof
+          schema:
+            description: 人机验证 proof(活动开启人机验证时携带)
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LuckyDrawInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyDrawBatchView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 抽奖(单抽或连抽)
+      tags:
+        - wallet
+  /api/account/wallet/activities/{slug}/draws/{batchId}/reveal:
+    post:
+      operationId: revealWalletLuckyDraws
+      parameters:
+        - description: 抽奖活动的分享路径段
+          in: path
+          name: slug
+          required: true
+          schema:
+            description: 抽奖活动的分享路径段
+            pattern: ^[a-z0-9][a-z0-9-]{1,62}$
+            type: string
+        - in: path
+          name: batchId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 标记一批抽奖结果已揭晓
+      tags:
+        - wallet
   /api/account/wallet/aff:
     delete:
       operationId: deleteWalletAffSlug
@@ -89170,6 +91251,37 @@ paths:
         - managementBearer: []
         - apiKeySession: []
       summary: 列出所有后台定时任务
+      tags:
+        - admin-cron
+  /api/admin/cron/jobs/run:
+    post:
+      description: 按请求顺序逐个手动执行所选任务,每个任务与「立即运行」相同:各自写一条 CronJobRun(trigger=manual,triggered_by=触发者)与 cron.run.requested 强审计,本进程注册了的任务立即开始,没有注册的交给 worker / cron 进程。已停用的任务与已有一次运行未结束的任务跳过,不写运行记录。单个任务失败不影响其余任务,结果逐个返回。需要 cron:run 权限(system scope)。
+      operationId: batchRunCronJobs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CronBatchRunInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CronBatchRunOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 批量手动执行定时任务(不影响排程)
       tags:
         - admin-cron
   /api/admin/cron/jobs/{jobId}:
@@ -92417,6 +94529,317 @@ paths:
         - managementBearer: []
         - apiKeySession: []
       summary: 单个灰度 / AB 任务详情(变体明细 + 状态机转换事件流)
+      tags:
+        - operations
+  /api/admin/operations/lucky-activities/{activityId}/chance-adjustments:
+    post:
+      operationId: adjustLuckyActivityChances
+      parameters:
+        - in: path
+          name: activityId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LuckyChanceAdjustInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyChanceAdjustOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 补发或补扣抽奖次数
+      tags:
+        - operations
+  /api/admin/operations/lucky-activities/{activityId}/draws:
+    get:
+      operationId: listLuckyActivityDraws
+      parameters:
+        - in: path
+          name: activityId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+        - description: 按邮箱或名称筛选
+          explode: false
+          in: query
+          name: userQuery
+          schema:
+            description: 按邮箱或名称筛选
+            maxLength: 200
+            type: string
+        - description: 只看带风险标记的抽奖
+          explode: false
+          in: query
+          name: flagged
+          schema:
+            description: 只看带风险标记的抽奖
+            type: boolean
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            maxLength: 512
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyAdminDrawListBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 抽奖活动的抽奖记录(跨组织)
+      tags:
+        - operations
+  /api/admin/operations/lucky-activities/{activityId}/draws/{drawId}/void:
+    post:
+      operationId: voidLuckyActivityDraw
+      parameters:
+        - in: path
+          name: activityId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+        - in: path
+          name: drawId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LuckyVoidInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyAdminDrawView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 作废一次抽奖(可同时扣回奖品)
+      tags:
+        - operations
+  /api/admin/operations/lucky-activities/{activityId}/freezes:
+    get:
+      operationId: listLuckyActivityFreezes
+      parameters:
+        - in: path
+          name: activityId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyFreezeListOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 抽奖资格被冻结的成员
+      tags:
+        - operations
+  /api/admin/operations/lucky-activities/{activityId}/freezes/{freezeId}:
+    delete:
+      operationId: removeLuckyActivityFreeze
+      parameters:
+        - in: path
+          name: activityId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+        - in: path
+          name: freezeId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 解冻成员的抽奖资格
+      tags:
+        - operations
+  /api/admin/operations/lucky-activities/{activityId}/risk-events:
+    get:
+      operationId: listLuckyActivityRiskEvents
+      parameters:
+        - in: path
+          name: activityId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - open
+              - resolved
+              - dismissed
+              - ""
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyRiskListOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 抽奖活动的风险告警
+      tags:
+        - operations
+  /api/admin/operations/lucky-activities/{activityId}/risk-events/{eventId}/resolve:
+    post:
+      operationId: resolveLuckyActivityRiskEvent
+      parameters:
+        - in: path
+          name: activityId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+        - in: path
+          name: eventId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LuckyRiskResolveInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyRiskEventView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 处理一条风险告警
+      tags:
+        - operations
+  /api/admin/operations/lucky-activities/{activityId}/stats:
+    get:
+      operationId: getLuckyActivityStats
+      parameters:
+        - in: path
+          name: activityId
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LuckyStatsView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 抽奖活动数据概览
       tags:
         - operations
   /api/admin/operations/redeem-codes:
@@ -97014,6 +99437,36 @@ paths:
       summary: 上传门面图片(图标、logo、微信二维码)
       tags:
         - admin-config
+  /api/admin/site/registration-blocked-email-domains/sync:
+    post:
+      description: 从 disposable-email-domains 仓库拉取一次性邮箱域名列表,按 merge(默认,保留已有自定义域名与通配符)或 replace 模式发布至全局配置 site.registration_blocked_email_domains。仅全局管理员可操作(config:write,system scope)。
+      operationId: syncRegistrationBlockedEmailDomains
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncRegistrationBlockedEmailDomainsRequest"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncRegistrationBlockedEmailDomainsResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 一键同步一次性邮箱域名黑名单
+      tags:
+        - admin-config
   /api/admin/site/resolve-link:
     get:
       operationId: resolveSiteLink
@@ -101495,7 +103948,7 @@ paths:
         - setup
   /api/status/groups:
     get:
-      description: 匿名端点。按 status_page.* 设置投影公开组织的供应商分组:配置了 status_page.group_models 的分组按手动指定的模型顺序展示(无流量也返回零值桶),其余分组按过去 24 小时 15 分钟活跃时间块占比阈值(status_page.min_active_buckets_pct,默认 60%)过滤并列出请求量最高的模型(status_page.top_models)。只读预聚合,不含供应商、端点或密钥信息。status_page.enabled 关闭或没有公开组织时返回 404。
+      description: 匿名端点,不读取请求身份。按 status_page.* 设置投影公开组织的供应商分组:status_page.public_components 手动选择了分组时只列出这些分组(无流量也列出);没有手动选择时列出组织默认团队(新成员加入的团队;没有默认团队时按组织的分组开关)能用、且窗口内有流量的分组。配置了 status_page.group_models 的分组按手动指定的模型顺序展示(无流量也返回零值桶),其余分组按过去 24 小时 15 分钟活跃时间块占比阈值(status_page.min_active_buckets_pct,默认 60%)过滤并列出请求量最高的模型(status_page.top_models)。总体状态是可见分组各自合计之和(跨分组 failover 的请求在经过的每个可见分组各计一次;看不到的分组、已删除分组的历史与没有分组的尝试不计入)。只读预聚合,不含供应商、端点或密钥信息。status_page.enabled 关闭或没有公开组织时返回 404。
       operationId: getStatusGroups
       parameters:
         - description: 历史窗口:24h(15 分钟一桶)或 72h(2 小时一桶)
@@ -101556,7 +104009,7 @@ paths:
         - usage
   /api/status/groups/{groupSlug}:
     get:
-      description: 与 getStatusGroups 相同的内容,只含一个分组(groups 恰好一项)。分组不存在或不在公开范围内时返回 404。
+      description: 与 getStatusGroups 相同的内容,只含一个分组(groups 恰好一项)。分组不存在或不在可见范围内时返回 404。
       operationId: getStatusGroup
       parameters:
         - description: 分组标签
