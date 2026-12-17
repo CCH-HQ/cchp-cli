@@ -78,6 +78,20 @@ class HomebrewReleaseTest(unittest.TestCase):
                     homebrew.update("v0.1.0", output)
                 self.assertEqual(output.read_text(), "existing formula")
 
+    def test_release_workflow_gates_dispatch_to_main_and_runs_generator_before_minting_tap_token(self):
+        workflow = (
+            Path(__file__).resolve().parent.parent / ".github/workflows/release.yml"
+        ).read_text()
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("permissions:\n  contents: read", workflow)
+        verify_idx = workflow.index("- name: Verify release assets and generate formula")
+        token_idx = workflow.index("- name: Create tap-scoped installation token")
+        self.assertLess(
+            verify_idx,
+            token_idx,
+            "update-homebrew.py must finish before the Homebrew tap write token is minted",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

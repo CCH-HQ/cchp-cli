@@ -11,7 +11,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -20,9 +20,11 @@ concurrency:
 jobs:
   goreleaser:
     name: GoReleaser
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +45,10 @@ jobs:
     needs: goreleaser
     if: >-
       always() &&
-      (needs.goreleaser.result == 'success' || github.event_name == 'workflow_dispatch') &&
+      (
+        (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.goreleaser.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      ) &&
       !contains(inputs.tag || github.ref_name, '-')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -53,9 +58,51 @@ jobs:
       group: homebrew-tap
       cancel-in-progress: false
     steps:
+      - name: Verify trusted release ref and tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          case "${GITHUB_EVENT_NAME}" in
+            push)
+              case "${GITHUB_REF}" in
+                refs/tags/v*) ;;
+                *) echo "::error::Refusing Homebrew publish from non-tag ref ${GITHUB_REF}"; exit 1 ;;
+              esac
+              ;;
+            workflow_dispatch)
+              if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+                echo "::error::Refusing manual Homebrew publish from non-main ref ${GITHUB_REF}"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Unsupported event ${GITHUB_EVENT_NAME}"
+              exit 1
+              ;;
+          esac
+          if ! printf '%s\n' "${RELEASE_TAG}" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+            echo "::error::Refusing non-stable release tag ${RELEASE_TAG}"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
           persist-credentials: false
+      - name: Verify release assets and generate formula
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          formula="${RUNNER_TEMP}/cchp.rb"
+          python3 scripts/update-homebrew.py "$RELEASE_TAG" --output "$formula"
+          grep -Eq '^class Cchp < Formula$' "$formula"
+          bad_urls="$(grep -E '^[[:space:]]*url "' "$formula" | grep -Ev "^[[:space:]]*url \"https://github\.com/CCH-HQ/cchp-cli/releases/download/${RELEASE_TAG}/cchp_${RELEASE_TAG#v}_(darwin|linux)_(arm64|amd64)\.tar\.gz\"$" || true)"
+          if [ -n "$bad_urls" ]; then
+            echo "::error::Generated formula contains unexpected download URL(s): $bad_urls"
+            exit 1
+          fi
       - name: Require Homebrew App credentials
         env:
           APP_CLIENT_ID: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
@@ -80,17 +127,15 @@ jobs:
           ref: main
           path: homebrew-tap
           token: ${{ steps.homebrew-token.outputs.token }}
-      - name: Verify release assets and generate formula
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-        run: python3 scripts/update-homebrew.py "$RELEASE_TAG" --output homebrew-tap/Formula/cchp.rb
       - name: Commit and push formula
         working-directory: homebrew-tap
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           APP_SLUG: ${{ steps.homebrew-token.outputs.app-slug }}
         run: |
+          set -euo pipefail
+          mkdir -p Formula
+          cp "${RUNNER_TEMP}/cchp.rb" Formula/cchp.rb
           git config user.name "${APP_SLUG}[bot]"
           git config user.email "${APP_SLUG}[bot]@users.noreply.github.com"
           git add Formula/cchp.rb
