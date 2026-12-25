@@ -297,14 +297,16 @@ actions:
   - {target: "$.paths['/api/account/security/avatar'].put", update: {x-cchp-group: account, x-cli-description: "Upload a new avatar."}}
   - {target: "$.paths['/api/account/security/delete'].post", update: {x-cchp-group: account, x-cli-description: "Delete your own account."}}
   - {target: "$.paths['/api/account/security/email'].post", update: {x-cchp-group: account, x-cli-description: "Change your email address."}}
-  - {target: "$.paths['/api/account/security/email/code'].post", update: {x-cchp-group: account, x-cli-description: "Send a code to verify a new email address."}}
+  - {target: "$.paths['/api/account/security/email/magic-link'].post", update: {x-cchp-group: account, x-cli-description: "Send a magic link to verify or change your email address."}}
   - {target: "$.paths['/api/account/security/identities/{identityId}'].delete", update: {x-cchp-group: account, x-cli-description: "Unlink a third-party sign-in from your account."}}
   - {target: "$.paths['/api/account/security/password'].post", update: {x-cchp-group: account, x-cli-description: "Change your password."}}
+  - {target: "$.paths['/api/account/security/password/magic-link'].post", update: {x-cchp-group: account, x-cli-description: "Send a magic link to your email to change your password."}}
+  - {target: "$.paths['/api/account/security/password/magic-link/exchange'].post", update: {x-cchp-group: account, x-cli-description: "Exchange an approved magic link for a password change proof."}}
   - {target: "$.paths['/api/account/security/profile'].patch", update: {x-cchp-group: account, x-cli-description: "Change your profile."}}
   - {target: "$.paths['/api/account/security/recovery-codes'].post", update: {x-cchp-group: account, x-cli-description: "Create new recovery codes."}}
   - {target: "$.paths['/api/account/security/step-up'].get", update: {x-cchp-group: account, x-cli-description: "Show the ways you can confirm it's you again."}}
-  - {target: "$.paths['/api/account/security/step-up/email-code'].post", update: {x-cchp-group: account, x-cli-description: "Confirm it's you with an email code."}}
-  - {target: "$.paths['/api/account/security/step-up/email-code/send'].post", update: {x-cchp-group: account, x-cli-description: "Email yourself a code to confirm it's you."}}
+  - {target: "$.paths['/api/account/security/step-up/magic-link'].post", update: {x-cchp-group: account, x-cli-description: "Confirm it's you with an approved magic link."}}
+  - {target: "$.paths['/api/account/security/step-up/magic-link/send'].post", update: {x-cchp-group: account, x-cli-description: "Email yourself a magic link to confirm it's you."}}
   - {target: "$.paths['/api/account/security/step-up/passkey/begin'].post", update: {x-cchp-group: account, x-cli-description: "Start confirming it's you with a passkey."}}
   - {target: "$.paths['/api/account/security/step-up/passkey/finish'].post", update: {x-cchp-group: account, x-cli-description: "Finish confirming it's you with a passkey."}}
   - {target: "$.paths['/api/account/security/step-up/password'].post", update: {x-cchp-group: account, x-cli-description: "Confirm it's you with your password."}}
@@ -480,6 +482,7 @@ actions:
   - {target: "$.paths['/api/admin/system/about'].get", update: {x-cchp-group: admin, x-cli-name: about, x-cli-description: "Show the server's version, build, commit and release channel."}}
   - {target: "$.paths['/api/admin/system/database'].get", update: {x-cchp-group: admin, x-cli-name: database, x-cli-description: "Show database connection pool status and the slowest statements."}}
   - {target: "$.paths['/api/admin/system/database'].get.parameters[?(@.name == 'order')]", update: {x-cli-description: "Sort order of the statement ranking."}}
+  - {target: "$.paths['/api/admin/system/database/pool-recommendations'].get", update: {x-cchp-group: admin, x-cli-name: database-pool-recommendations, x-cli-description: "Show recommended database connection pool settings for each runtime role based on deployment, hardware and PostgreSQL limits."}}
   - {target: "$.paths['/api/admin/system/updates'].get", update: {x-cchp-group: admin, x-cli-name: check-updates, x-cli-description: "Check for newer server releases."}}
   - {target: "$.paths['/api/admin/system/updates'].get.parameters[?(@.name == 'locale')]", update: {x-cli-description: "Language for release notes, for example en-US; falls back to the default language when omitted or unsupported."}}
   - {target: "$.paths['/api/admin/users'].get", update: {x-cchp-group: admin, x-cli-name: users, x-cli-description: "List every user on the platform."}}
@@ -541,13 +544,12 @@ actions:
   - {target: "$.paths['/api/auth/api-key-session/logout'].post", update: {x-cchp-group: sign-in, x-cli-description: "End a browser session opened with a management token.", x-cli-ignore: true, x-cchp-exclude-reason: "It ends a browser cookie session, which only a browser holds."}}
   - {target: "$.paths['/api/auth/browser-session/clear'].post", update: {x-cchp-group: sign-in, x-cli-description: "Sign out the browser and clear its session cookies."}}
   - {target: "$.paths['/api/auth/csrf'].get", update: {x-cchp-group: sign-in, x-cli-description: "Get the browser's pre-sign-in CSRF token.", x-cli-ignore: true, x-cchp-exclude-reason: "Browser sign-in helper; it only works with browser fetch metadata."}}
-  - {target: "$.paths['/api/auth/email-code/send'].post", update: {x-cchp-group: sign-in, x-cli-description: "Email a code for sign-up, sign-in or password reset."}}
   - {target: "$.paths['/api/auth/llm-key-session'].get", update: {x-cchp-group: sign-in, x-cli-description: "Show the read-only browser session opened with an LLM token."}}
   - {target: "$.paths['/api/auth/llm-key-session'].post", update: {x-cchp-group: sign-in, x-cli-description: "Open a read-only browser session with an LLM token."}}
   - {target: "$.paths['/api/auth/llm-key-session/account-setup'].get", update: {x-cchp-group: sign-in, x-cli-description: "Show account setup progress for an LLM token session."}}
   - {target: "$.paths['/api/auth/llm-key-session/account-setup/complete'].post", update: {x-cchp-group: sign-in, x-cli-description: "Finish account setup and open a full session."}}
   - {target: "$.paths['/api/auth/llm-key-session/account-setup/email'].post", update: {x-cchp-group: sign-in, x-cli-description: "Bind an email address during account setup."}}
-  - {target: "$.paths['/api/auth/llm-key-session/account-setup/email/code'].post", update: {x-cchp-group: sign-in, x-cli-description: "Email a code to the address being bound during account setup."}}
+  - {target: "$.paths['/api/auth/llm-key-session/account-setup/email/magic-link'].post", update: {x-cchp-group: sign-in, x-cli-description: "Email a magic link to the address being bound during account setup."}}
   - {target: "$.paths['/api/auth/llm-key-session/account-setup/mfa/passkey/begin'].post", update: {x-cchp-group: sign-in, x-cli-description: "Start registering a passkey during account setup."}}
   - {target: "$.paths['/api/auth/llm-key-session/account-setup/mfa/passkey/finish'].post", update: {x-cchp-group: sign-in, x-cli-description: "Save a passkey during account setup."}}
   - {target: "$.paths['/api/auth/llm-key-session/account-setup/mfa/skip'].post", update: {x-cchp-group: sign-in, x-cli-description: "Skip two-step verification during account setup when it is not required."}}
@@ -557,6 +559,12 @@ actions:
   - {target: "$.paths['/api/auth/llm-key-session/account-setup/profile'].post", update: {x-cchp-group: sign-in, x-cli-description: "Confirm the user name during account setup."}}
   - {target: "$.paths['/api/auth/llm-key-session/logout'].post", update: {x-cchp-group: sign-in, x-cli-description: "End a read-only LLM token session."}}
   - {target: "$.paths['/api/auth/logout'].post", update: {x-cchp-group: sign-in, x-cli-description: "Sign out the current user session.", x-cli-ignore: true, x-cchp-exclude-reason: "The server rejects management tokens for this self-service action; it needs a signed-in browser session."}}
+  - {target: "$.paths['/api/auth/magic-link/confirm'].post", update: {x-cchp-group: sign-in, x-cli-description: "Confirm and approve a magic link flow."}}
+  - {target: "$.paths['/api/auth/magic-link/exchange'].post", update: {x-cchp-group: sign-in, x-cli-description: "Exchange an approved magic link flow for a session or continuation proof."}}
+  - {target: "$.paths['/api/auth/magic-link/flow/status'].post", update: {x-cchp-group: sign-in, x-cli-description: "Poll the current status of a magic link flow."}}
+  - {target: "$.paths['/api/auth/magic-link/flows/{flowId}/events'].get", update: {x-cchp-group: sign-in, x-cli-description: "Stream status updates for a magic link flow.", x-cli-ignore: true, x-cchp-exclude-reason: "Part of the browser sign-in flow; it streams magic link status for a browser-held flow cookie."}}
+  - {target: "$.paths['/api/auth/magic-link/inspect'].post", update: {x-cchp-group: sign-in, x-cli-description: "Show a preview of a magic link without consuming it."}}
+  - {target: "$.paths['/api/auth/magic-link/send'].post", update: {x-cchp-group: sign-in, x-cli-description: "Email a magic link for sign-up, sign-in or password reset."}}
   - {target: "$.paths['/api/auth/mfa/passkey/begin'].post", update: {x-cchp-group: sign-in, x-cli-description: "Start a passkey check during sign-in."}}
   - {target: "$.paths['/api/auth/mfa/passkey/finish'].post", update: {x-cchp-group: sign-in, x-cli-description: "Finish a passkey check during sign-in."}}
   - {target: "$.paths['/api/auth/mfa/status'].post", update: {x-cchp-group: sign-in, x-cli-description: "Show the second-step status of the current sign-in."}}
@@ -566,11 +574,10 @@ actions:
   - {target: "$.paths['/api/auth/oauth/finish-email'].post", update: {x-cchp-group: sign-in, x-cli-description: "Finish email verification after a third-party OAuth sign-in."}}
   - {target: "$.paths['/api/auth/passkey/begin'].post", update: {x-cchp-group: sign-in, x-cli-description: "Start signing in with a passkey."}}
   - {target: "$.paths['/api/auth/passkey/finish'].post", update: {x-cchp-group: sign-in, x-cli-description: "Finish signing in with a passkey."}}
-  - {target: "$.paths['/api/auth/password/reset'].post", update: {x-cchp-group: sign-in, x-cli-description: "Reset a password with an email code."}}
-  - {target: "$.paths['/api/auth/sign-in/email-code'].post", update: {x-cchp-group: sign-in, x-cli-description: "Sign in with an email code."}}
+  - {target: "$.paths['/api/auth/password/reset'].post", update: {x-cchp-group: sign-in, x-cli-description: "Reset a password with a magic-link continuation proof."}}
   - {target: "$.paths['/api/auth/sign-in/federation-options'].post", update: {x-cchp-group: sign-in, x-cli-description: "Show third-party sign-in options in the browser.", x-cli-ignore: true, x-cchp-exclude-reason: "The sign-in page supplies the browser cookie and CSRF proof."}}
   - {target: "$.paths['/api/auth/sign-in/password'].post", update: {x-cchp-group: sign-in, x-cli-description: "Sign in with email and password."}}
-  - {target: "$.paths['/api/auth/sign-up'].post", update: {x-cchp-group: sign-in, x-cli-description: "Sign up with an email code."}}
+  - {target: "$.paths['/api/auth/sign-up'].post", update: {x-cchp-group: sign-in, x-cli-description: "Sign up with email and password."}}
   - {target: "$.paths['/api/auth/sso/{connectorId}/acs'].post", update: {x-cchp-group: sign-in, x-cli-description: "Receive a SAML single sign-on response.", x-cli-ignore: true, x-cchp-exclude-reason: "Browser post-back target of SAML single sign-on."}}
   - {target: "$.paths['/api/auth/sso/{connectorId}/callback'].get", update: {x-cchp-group: sign-in, x-cli-description: "Return point after an OpenID Connect single sign-on.", x-cli-ignore: true, x-cchp-exclude-reason: "Browser redirect target of single sign-on."}}
   - {target: "$.paths['/api/auth/sso/{connectorId}/metadata'].get", update: {x-cchp-group: sign-in, x-cli-description: "Download SAML service provider metadata.", x-cli-ignore: true, x-cchp-exclude-reason: "Read by the identity provider during single sign-on setup, not by people or tools."}}
@@ -1053,6 +1060,7 @@ actions:
   - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups'].get.parameters[?(@.name == 'ids')]", update: {x-cli-description: "Only these provider groups (at most 100)."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups'].get.parameters[?(@.name == 'limit')]", update: {x-cli-description: "Groups per page; every group in one page when left out."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups'].post", update: {x-cchp-group: providers, x-cli-name: create-group, x-cli-description: "Create a provider group."}}
+  - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups/package-options'].get", update: {x-cchp-group: providers, x-cli-name: group-package-options, x-cli-description: "List active package catalog items available to bind to provider groups, with their currently bound group IDs."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups/{groupId}'].delete", update: {x-cchp-group: providers, x-cli-name: delete-group, x-cli-description: "Delete a provider group."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups/{groupId}'].get", update: {x-cchp-group: providers, x-cli-name: group, x-cli-description: "Show a provider group."}}
   - {target: "$.paths['/api/account/orgs/{orgId}/provider-groups/{groupId}'].patch", update: {x-cchp-group: providers, x-cli-name: update-group, x-cli-description: "Change a provider group."}}
@@ -1256,6 +1264,8 @@ actions:
 
   # ── Human verification administration ──
   - {target: "$.paths['/api/admin/security/challenges/events'].get", update: {x-cchp-group: admin, x-cli-name: verification-events, x-cli-description: "List human verification events."}}
+  - {target: "$.paths['/api/admin/security/challenges/global-provider'].get", update: {x-cchp-group: admin, x-cli-name: global-verification-provider, x-cli-description: "Show the global human verification switch and default provider configuration; secrets are never shown."}}
+  - {target: "$.paths['/api/admin/security/challenges/global-provider'].put", update: {x-cchp-group: admin, x-cli-name: save-global-verification-provider, x-cli-description: "Save the global human verification switch and default provider; leaving secret empty keeps the current value."}}
   - {target: "$.paths['/api/admin/security/challenges/overview'].get", update: {x-cchp-group: admin, x-cli-name: verification-overview, x-cli-description: "Show human verification results over a time window."}}
   - {target: "$.paths['/api/admin/security/challenges/providers/{providerConfigId}/check'].post", update: {x-cchp-group: admin, x-cli-name: check-verification-provider, x-cli-description: "Check a human verification provider's health."}}
 

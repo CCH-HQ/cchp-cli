@@ -1,5 +1,36 @@
 # Changelog
 
+## [v0.2.8] - 2026-12-25
+
+### Added
+
+- Synced the embedded control-plane OpenAPI specification to CCHP `v1.0.19.294`
+  (commit `928ac1128901`, 946 operations, 808 available):
+  - Added global human verification provider administration commands in
+    `cchp admin`: `global-verification-provider`
+    (`GET /api/admin/security/challenges/global-provider`) and
+    `save-global-verification-provider`
+    (`PUT /api/admin/security/challenges/global-provider`).
+  - Added `cchp admin database-pool-recommendations`
+    (`GET /api/admin/system/database/pool-recommendations`) to show recommended
+    database connection pool settings by runtime role.
+  - Added `cchp providers group-package-options`
+    (`GET /api/account/orgs/{orgId}/provider-groups/package-options`) to list
+    active package catalog items available for provider group bindings.
+
+### Changed
+
+- Updated embedded request and response schemas to match CCHP `v1.0.19.294`,
+  including Search Provider `providerGroupIds`, provider group package bindings,
+  expanded Create image generation options, global human verification providers
+  (including Aliyun Captcha, Tencent Captcha, GeeTest, MTCaptcha, YiDun, and
+  ALTCHA Sentinel), endpoint type detection metadata, and package quota rate
+  limits and spending caps.
+- Replaced the 6 removed browser email-code authentication operations with the
+  12 new browser magic-link authentication and step-up operations in coverage
+  and policy metadata (all browser-session / CSRF flows remain excluded from
+  the CLI).
+
 ## [v0.2.7] - 2026-12-16
 
 ### Added
