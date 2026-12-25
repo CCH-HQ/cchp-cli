@@ -1,12 +1,12 @@
 {
   "upstream": {
     "repository": "github.com/CCH-HQ/claude-code-hub-plus",
-    "commit": "14b1d298ff8298af0076a1efab47d6bb006bc03f",
+    "commit": "928ac11289014086154ee38b3015400b9b24af6d",
     "exporter": "go run ./cmd/openapi-export"
   },
   "spec": {
     "path": "spec/upstream/control-plane.yaml",
-    "sha256": "5ba93842070888042fb2ca9e6fd834724274885eb16b2b15a140dc87d3d6b048"
+    "sha256": "ce355f33f2adb4dce83a7048192d39894bc3575513e2aff4e59a996dbd0e1829"
   },
   "restish": {
     "module": "github.com/rest-sh/restish/v2",

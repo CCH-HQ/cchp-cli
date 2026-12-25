@@ -86,6 +86,10 @@ components:
             - gateway
             - both
           type: string
+        secretLastFour:
+          description: 密钥完整明文的实际后 4 位;旧版未保存时省略
+          maxLength: 4
+          type: string
         status:
           description: 状态
           enum:
@@ -222,22 +226,6 @@ components:
         - operationId
         - status
       type: object
-    AccountEmailCodeStepUpInputBody:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - //api/schemas/AccountEmailCodeStepUpInputBody.json
-          format: uri
-          readOnly: true
-          type: string
-        code:
-          pattern: ^[0-9]{6}$
-          type: string
-      required:
-        - code
-      type: object
     AccountFeatureFlagsOutputBody:
       additionalProperties: false
       properties:
@@ -300,6 +288,22 @@ components:
         - email
         - created_at
         - last_authenticated_at
+      type: object
+    AccountMagicLinkStepUpInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/AccountMagicLinkStepUpInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        flow_id:
+          format: uuid
+          type: string
+      required:
+        - flow_id
       type: object
     AccountNotificationPreferencesView:
       additionalProperties: false
@@ -578,24 +582,30 @@ components:
         - recovery_codes_remaining
         - identities
       type: object
-    AccountStepUpEmailCodeSendInputBody:
+    AccountStepUpMagicLinkSendInputBody:
       additionalProperties: false
       properties:
         $schema:
           description: A URL to the JSON Schema for this object.
           examples:
-            - //api/schemas/AccountStepUpEmailCodeSendInputBody.json
+            - //api/schemas/AccountStepUpMagicLinkSendInputBody.json
           format: uri
           readOnly: true
           type: string
         locale:
-          description: 登录验证码邮件的语言(界面当前的语言);省略时为 en-US
+          description: 确认邮件的语言(界面当前的语言);省略时为 en-US
           enum:
             - zh-CN
             - zh-TW
             - en-US
             - ja-JP
             - ru-RU
+          type: string
+        operation_tag:
+          maxLength: 64
+          type: string
+        redirect_to:
+          maxLength: 512
           type: string
       type: object
     AccountStepUpMethodsOutputBody:
@@ -616,7 +626,7 @@ components:
               - totp
               - recovery_code
               - password
-              - email_code
+              - magic_link
               - oauth
             type: string
           type: array
@@ -5617,6 +5627,11 @@ components:
         summary:
           $ref: "#/components/schemas/PerfSummary"
           description: 整个范围合并后的数据
+        tpsByServiceTier:
+          description: 按上游响应 service tier 拆分后的输出速度分位数序列;任务类型模型或无样本时省略
+          items:
+            $ref: "#/components/schemas/PerfServiceTierSeries"
+          type: array
       required:
         - groupId
         - summary
@@ -6216,6 +6231,11 @@ components:
     CatalogProviderGroupView:
       additionalProperties: false
       properties:
+        boundPackageIds:
+          description: 绑定到该分组的套餐目录 ID 列表
+          items:
+            type: string
+          type: array
         description:
           description: 保留的兼容字段,始终为空串(供应商分组描述仅管理员可见,目录接口不返回)
           type: string
@@ -6223,6 +6243,9 @@ components:
           description: 成员经该分组的真实生效倍率 = 组织链 × 团队链 × (分组成本倍率 × 分组额外倍率)(PPM;成员属于多个团队且倍率不同时省略,由 teamEffectiveMultipliers 按团队给出)
           format: int64
           type: integer
+        hasBoundPackage:
+          description: 当前查看者是否持有该分组对应的有效绑定套餐
+          type: boolean
         id:
           type: string
         multiplierPpm:
@@ -6231,6 +6254,9 @@ components:
           type: integer
         name:
           type: string
+        packageRestricted:
+          description: 该分组是否为套餐专属分组(余额不可支付)
+          type: boolean
         scopeRatePpm:
           description: 本组织与成员团队链对该分组的额外倍率之积(PPM;成员属于多个团队且倍率不同时省略)
           format: int64
@@ -6241,6 +6267,9 @@ components:
             type: integer
           description: 查看者可见各团队经该分组的真实生效倍率(teamId -> PPM);只对登录成员返回
           type: object
+        visibleWithoutBoundPackage:
+          description: 管理员是否开启未持有绑定套餐时可见
+          type: boolean
       required:
         - id
         - name
@@ -6655,7 +6684,7 @@ components:
           description: 可选 nonce
           type: string
         provider:
-          description: 验证提供方(cap/turnstile/hcaptcha/recaptcha_v2/recaptcha_v3;空视为通配)
+          description: 验证提供方(cap/altcha_sentinel/turnstile/hcaptcha/recaptcha_v2/recaptcha_v3/geetest/aliyun_captcha/tencent_captcha/mtcaptcha/yidun;空视为通配)
           type: string
         taskId:
           description: 任务 ID
@@ -6685,6 +6714,10 @@ components:
         failOpenCount:
           format: int64
           type: integer
+        globalEnabled:
+          type: boolean
+        globalProvider:
+          type: string
         providerCount:
           format: int64
           type: integer
@@ -6697,6 +6730,7 @@ components:
       required:
         - enabledPolicies
         - providerCount
+        - globalEnabled
         - recentVerified
         - recentFailed
         - failOpenCount
@@ -6759,10 +6793,16 @@ components:
         providerType:
           enum:
             - cap
+            - altcha_sentinel
             - turnstile
             - hcaptcha
             - recaptcha_v2
             - recaptcha_v3
+            - geetest
+            - aliyun_captcha
+            - tencent_captcha
+            - mtcaptcha
+            - yidun
           type: string
         reason:
           type: string
@@ -6784,7 +6824,7 @@ components:
         endpoints:
           additionalProperties:
             type: string
-          description: provider→独立服务基础地址(如 standalone cap 的 capd base URL,无尾斜杠)
+          description: provider→独立服务基础地址(cap 为 capd base URL;aliyun_captcha / tencent_captcha / yidun 为官方白名单 API 端点;mtcaptcha 为验证模式/受控端点)
           type: object
         expiresAt:
           description: 挑战过期时间
@@ -6832,16 +6872,11 @@ components:
           format: uri
           readOnly: true
           type: string
-        code:
-          pattern: ^[0-9]{6}$
-          type: string
-        email:
-          maxLength: 254
-          minLength: 1
+        flow_id:
+          format: uuid
           type: string
       required:
-        - email
-        - code
+        - flow_id
       type: object
     ChangeAccountPasswordRequest:
       additionalProperties: false
@@ -6853,10 +6888,16 @@ components:
           format: uri
           readOnly: true
           type: string
+        magic_link_proof:
+          description: 通过修改密码 Magic Link 换取的续作证明;提供时视为已完成邮箱验证
+          maxLength: 512
+          type: string
+          writeOnly: true
         new_password:
           maxLength: 128
           minLength: 8
           type: string
+          writeOnly: true
       required:
         - new_password
       type: object
@@ -6874,7 +6915,7 @@ components:
           description: 已有域名绑定 ID(使用该绑定保存的加密凭据进行探测,不回显密钥)
           type: string
         endpoint:
-          description: 独立 Cap 服务(capd)基础地址(仅 cap 时必填)
+          description: 自托管人机验证服务基础地址(cap / altcha_sentinel 必填)、阿里云验证码 2.0 官方地域接入点(aliyun_captcha 可选)、腾讯云天御白名单 API 端点(tencent_captcha 可选)、MTCaptcha 验证模式/受控端点预设(mtcaptcha 可选)或网易易盾官方校验域名白名单(yidun 可选)
           maxLength: 512
           type: string
         secret:
@@ -6882,9 +6923,12 @@ components:
           maxLength: 2048
           type: string
         siteKey:
-          description: 公开 site key
+          description: 公开 site key(aliyun_captcha 为 <prefix>:<SceneId>;tencent_captcha 为数字 CaptchaAppId)
           maxLength: 256
           type: string
+        useGlobal:
+          description: 使用已保存的全局默认提供方加密凭据进行探测(与 bindingId 互斥,不回显密钥)
+          type: boolean
       type: object
     ClaimReferralInputBody:
       additionalProperties: false
@@ -8344,6 +8388,64 @@ components:
         - secretNames
         - requiresNewGeneration
       type: object
+    ConfirmMagicLinkInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/ConfirmMagicLinkInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        token:
+          maxLength: 256
+          minLength: 16
+          type: string
+          writeOnly: true
+      required:
+        - token
+      type: object
+    ConfirmMagicLinkOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/ConfirmMagicLinkOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        flow_id:
+          type: string
+        operation_tag:
+          type: string
+        purpose:
+          enum:
+            - sign_in
+            - sign_up
+            - password_reset
+            - password_change
+            - email_change
+            - email_verify
+            - step_up
+            - federation_sign_up
+            - account_setup_email
+          type: string
+        redirect_to:
+          type: string
+        same_browser:
+          type: boolean
+        status:
+          enum:
+            - approved
+          type: string
+      required:
+        - status
+        - flow_id
+        - purpose
+        - same_browser
+      type: object
     Conflict:
       additionalProperties: false
       properties:
@@ -9322,7 +9424,7 @@ components:
           type: string
         humanVerification:
           $ref: "#/components/schemas/DomainBindingHumanVerificationInput"
-          description: 该域名的人机验证配置(缺省或 provider=none 为禁用)
+          description: 该域名的人机验证配置(缺省或 provider=inherit 跟随全局默认;provider=none 显式禁用)
         inherit:
           default: true
           description: 是否继承上层品牌身份
@@ -9592,6 +9694,27 @@ components:
         - maxVideos
         - roles
         - urlMediaKinds
+      type: object
+    CreateIntRange:
+      additionalProperties: false
+      properties:
+        default:
+          format: int64
+          type: integer
+        max:
+          format: int64
+          type: integer
+        min:
+          format: int64
+          type: integer
+        step:
+          format: int64
+          minimum: 1
+          type: integer
+      required:
+        - min
+        - max
+        - default
       type: object
     CreateInvitationInputBody:
       additionalProperties: false
@@ -10243,6 +10366,14 @@ components:
           type: object
         audio:
           type: boolean
+        backgrounds:
+          items:
+            enum:
+              - auto
+              - opaque
+              - transparent
+            type: string
+          type: array
         counts:
           items:
             format: int64
@@ -10255,8 +10386,32 @@ components:
             format: int64
             type: integer
           type: array
+        frameCountRange:
+          $ref: "#/components/schemas/CreateIntRange"
+        frameDurationMsRange:
+          $ref: "#/components/schemas/CreateIntRange"
         inputs:
           $ref: "#/components/schemas/CreateInputSpec"
+        maxLayersRange:
+          $ref: "#/components/schemas/CreateIntRange"
+        outputFormats:
+          items:
+            enum:
+              - png
+              - jpeg
+              - webp
+              - gif
+              - svg
+            type: string
+          type: array
+        outputModes:
+          items:
+            enum:
+              - standard
+              - svg_layering
+              - layer_decomposition
+            type: string
+          type: array
         qualities:
           items:
             type: string
@@ -10265,6 +10420,8 @@ components:
           items:
             type: string
           type: array
+        textRecognition:
+          type: boolean
       required:
         - aspectRatios
         - resolutions
@@ -10478,6 +10635,12 @@ components:
           type: string
         audio:
           type: boolean
+        background:
+          enum:
+            - auto
+            - opaque
+            - transparent
+          type: string
         count:
           format: int64
           maximum: 15
@@ -10488,12 +10651,43 @@ components:
           maximum: 60
           minimum: 1
           type: integer
+        frameCount:
+          format: int64
+          maximum: 16
+          minimum: 2
+          type: integer
+        frameDurationMs:
+          format: int64
+          maximum: 2000
+          minimum: 20
+          type: integer
+        maxLayers:
+          format: int64
+          maximum: 100
+          minimum: 2
+          type: integer
+        outputFormat:
+          enum:
+            - png
+            - jpeg
+            - webp
+            - gif
+            - svg
+          type: string
+        outputMode:
+          enum:
+            - standard
+            - svg_layering
+            - layer_decomposition
+          type: string
         quality:
           maxLength: 16
           type: string
         resolution:
           maxLength: 16
           type: string
+        textRecognition:
+          type: boolean
       type: object
     CreatePlatformPluginInstallBody:
       additionalProperties: false
@@ -10576,6 +10770,12 @@ components:
           format: uri
           readOnly: true
           type: string
+        boundPackageDefinitionIds:
+          description: 创建时绑定的套餐目录 ID 列表(非空表示套餐专属分组)
+          items:
+            type: string
+          maxItems: 200
+          type: array
         costMultiplierPpm:
           format: int64
           type: integer
@@ -10592,6 +10792,9 @@ components:
         routingStrategy:
           description: 路由策略;省略 = 沿用组织的默认值(列表响应的 defaultRoutingStrategy)
           type: string
+        visibleWithoutBoundPackage:
+          description: 未持有绑定套餐的用户是否可见该分组(默认 false)
+          type: boolean
       required:
         - name
       type: object
@@ -10859,6 +11062,8 @@ components:
     CreateResultFile:
       additionalProperties: false
       properties:
+        animated:
+          type: boolean
         contentUrl:
           type:
             - string
@@ -10868,6 +11073,8 @@ components:
           type:
             - integer
             - "null"
+        hasAlpha:
+          type: boolean
         height:
           format: int64
           type:
@@ -10883,6 +11090,17 @@ components:
           enum:
             - image
             - video
+          type: string
+        layerIndex:
+          format: int64
+          minimum: 0
+          type: integer
+        layerRole:
+          enum:
+            - base
+            - foreground
+            - svg
+            - preview
           type: string
         mime:
           type: string
@@ -10902,6 +11120,9 @@ components:
           type:
             - integer
             - "null"
+        zIndex:
+          format: int64
+          type: integer
       required:
         - id
         - index
@@ -11017,6 +11238,12 @@ components:
             type: string
           description: 类型专属选项,按描述符校验
           type: object
+        providerGroupIds:
+          description: 同时绑定到指定供应商分组的搜索提供商列表(追加到各分组的 routing.web_search.search_providers 末尾)
+          items:
+            type: string
+          maxItems: 200
+          type: array
         proxyUrl:
           description: 出站代理 http / https / socks5,可带 userinfo;不接受 path、query、fragment;代理主机按出站地址限制做 SSRF 校验(被拒 422)
           maxLength: 2048
@@ -12526,10 +12753,10 @@ components:
           enum:
             - new_device_login
             - signup
-            - signup_verify_code
-            - password_reset_code
-            - login_code
-            - email_change_code
+            - signup_magic_link
+            - password_reset_magic_link
+            - login_magic_link
+            - email_change_magic_link
             - low_balance
             - balance_exhausted
             - package_expiry
@@ -12846,14 +13073,14 @@ components:
           readOnly: true
           type: string
         apiKey:
-          description: 本次探测使用的未保存上游凭据(与 keyId 二选一)
+          description: 本次探测使用的未保存上游凭据(支持普通 API key 与结构化 JSON 凭据,与 keyId 二选一)
           type: string
         baseUrl:
           description: 要探测的端点 base URL
           minLength: 1
           type: string
         keyId:
-          description: 复用这个供应商已存的密钥(与 apiKey 二选一);只能探测它绑定的端点的同源地址
+          description: 复用这个供应商已存的密钥(与 apiKey 二选一);允许探测它绑定端点的同源或同一受信任云厂商范围
           type: string
         providerId:
           description: keyId 所属的供应商
@@ -12871,19 +13098,76 @@ components:
           format: uri
           readOnly: true
           type: string
+        companion_probes:
+          description: 针对通用主机已命中的模型列表并发执行的零生成成本伴随端点(token_count)探针结果
+          items:
+            $ref: "#/components/schemas/DetectedCompanionProbe"
+          type: array
+        detected_metadata:
+          additionalProperties:
+            type: string
+          description: 从 URL 与凭据提取的结构化元数据(region / location / project_id / resource_name / deployment_id / api_version / foundry_project / credential_type)
+          type: object
+        detected_platform:
+          description: 识别出的云平台标识(google_ai_studio / google_vertex / google_vertex_express / aws_bedrock / aws_bedrock_mantle / azure_openai_v1 / azure_openai_classic / azure_foundry_anthropic / azure_inference)
+          type: string
+        diagnostics:
+          description: 面向控制台的机器可读提示码(如 azure_catalog_not_deployments / vertex_express_limited_actions / bedrock_cris_required / google_key_activation_delay / foundry_project_url_normalized)
+          items:
+            type: string
+          type: array
         lists:
-          description: 三种模型列表协议的探测结果，顺序固定为 OpenAI、Anthropic、Google
+          description: 探测结果列表;通用/中转主机顺序固定为 OpenAI、Anthropic、Google,云厂商主机按对应云协议探测
           items:
             $ref: "#/components/schemas/DetectedModelList"
           type: array
+        normalized_base_url:
+          description: 归一化后的建议 base URL(去除动作后缀、修正常见拼写或控制面域名)
+          type: string
+        suggested_endpoints:
+          description: 推荐的云端点分组组合(可直接配合 endpoints/split 原子创建)
+          items:
+            $ref: "#/components/schemas/SuggestedEndpointGroupView"
+          type: array
       required:
         - lists
+      type: object
+    DetectedCompanionProbe:
+      additionalProperties: false
+      properties:
+        endpoint_id:
+          description: 被探测的伴随 Catalog 端点 ID(如 anthropic.token_count.create / google.token_count.create / openai.token_count.create)
+          type: string
+        for_endpoint_id:
+          description: 该伴随端点对应的主对话 Catalog 端点 ID
+          type: string
+        http_status:
+          description: 上游返回的 HTTP 状态码;未收到 HTTP 响应时缺省
+          format: int64
+          type: integer
+        model:
+          description: 本次探针选用的模型 ID
+          type: string
+        reason:
+          description: 判定原因或脱敏后的错误分类
+          type: string
+        status:
+          description: 探测判定结果(supported / unsupported / unknown)
+          enum:
+            - supported
+            - unsupported
+            - unknown
+          type: string
+      required:
+        - endpoint_id
+        - for_endpoint_id
+        - status
       type: object
     DetectedModelList:
       additionalProperties: false
       properties:
         endpointId:
-          description: 所用的 Catalog model/list 端点(openai.model.list / anthropic.model.list / google.model.list)
+          description: 所用的 Catalog model/list 或探针端点
           type: string
         models:
           description: 读到的模型(去重 + 忽略大小写排序);没有读到时为空
@@ -12891,7 +13175,7 @@ components:
             $ref: "#/components/schemas/UpstreamListedModel"
           type: array
         ok:
-          description: 读到了模型
+          description: 探测成功
           type: boolean
         reason:
           description: 没有读到时的原因(request_unrenderable / too_large / no_models / 上游错误类别)
@@ -13171,29 +13455,36 @@ components:
       additionalProperties: false
       properties:
         endpoint:
-          description: 独立 Cap 服务(capd)基础地址(仅 provider=cap 时必填)
+          description: 自托管人机验证服务基础地址(cap / altcha_sentinel 必填)、阿里云验证码 2.0 官方地域接入点(aliyun_captcha 可选,默认 cn)、腾讯云天御白名单 API 端点(tencent_captcha 可选)、MTCaptcha 验证模式/受控端点预设(mtcaptcha 可选,默认 local)或网易易盾官方校验域名白名单(yidun 可选)
           maxLength: 512
           type:
             - string
             - "null"
         provider:
-          description: 人机验证提供方(none = 禁用并清空凭据)
+          description: 人机验证提供方(inherit = 跟随全局默认并清空独立凭据;none = 显式禁用并清空凭据)
           enum:
+            - inherit
             - none
             - cap
+            - altcha_sentinel
             - turnstile
             - hcaptcha
             - recaptcha_v2
             - recaptcha_v3
+            - geetest
+            - aliyun_captcha
+            - tencent_captcha
+            - mtcaptcha
+            - yidun
           type: string
         secret:
-          description: 只写密钥(新增或切换 provider 时必填;PATCH 同 provider 省略时保留原密钥)
+          description: 只写密钥(新增或切换 provider 时必填;altcha_sentinel v1 可选,v2 需 JSON {"verifyApiKey","secret"};PATCH 同 provider 省略时保留原密钥)
           maxLength: 2048
           type:
             - string
             - "null"
         siteKey:
-          description: 公开 site key(provider != none 时必填)
+          description: 公开 site key(独立提供方时必填;aliyun_captcha 为 <prefix>:<SceneId>;tencent_captcha 为数字 CaptchaAppId)
           maxLength: 256
           type:
             - string
@@ -13205,26 +13496,33 @@ components:
       additionalProperties: false
       properties:
         endpoint:
-          description: 独立 Cap 服务(capd)基础地址(仅 provider=cap 时非空)
+          description: 自托管人机验证服务基础地址(cap / altcha_sentinel)、阿里云验证码 2.0 官方地域接入点(aliyun_captcha)、腾讯云天御白名单 API 端点(tencent_captcha)、MTCaptcha 验证模式/受控端点预设(mtcaptcha)或网易易盾官方校验域名白名单(yidun)
           maxLength: 512
           type:
             - string
             - "null"
         provider:
-          description: 人机验证提供方(none = 禁用)
+          description: 人机验证提供方(inherit = 跟随全局默认;none = 显式禁用)
           enum:
+            - inherit
             - none
             - cap
+            - altcha_sentinel
             - turnstile
             - hcaptcha
             - recaptcha_v2
             - recaptcha_v3
+            - geetest
+            - aliyun_captcha
+            - tencent_captcha
+            - mtcaptcha
+            - yidun
           type: string
         secretConfigured:
           description: 是否已配置密钥(密钥只写,永不回显)
           type: boolean
         siteKey:
-          description: 人机验证公开 site key
+          description: 人机验证公开 site key(aliyun_captcha 为 <prefix>:<SceneId>;tencent_captcha 为数字 CaptchaAppId)
           maxLength: 256
           type:
             - string
@@ -13325,7 +13623,7 @@ components:
           type: string
         humanVerification:
           $ref: "#/components/schemas/DomainBindingHumanVerificationView"
-          description: 该域名的人机验证配置(默认 none = 禁用)
+          description: 该域名的人机验证配置(默认 inherit = 跟随全局默认)
         id:
           description: 绑定 ID
           type: string
@@ -13670,31 +13968,6 @@ components:
       required:
         - type
         - source
-      type: object
-    EmailCodeSignInInputBody:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - //api/schemas/EmailCodeSignInInputBody.json
-          format: uri
-          readOnly: true
-          type: string
-        code:
-          maxLength: 6
-          minLength: 6
-          pattern: ^[0-9]{6}$
-          type: string
-          writeOnly: true
-        email:
-          format: email
-          maxLength: 254
-          minLength: 1
-          type: string
-      required:
-        - email
-        - code
       type: object
     EndpointPathOverrideView:
       additionalProperties: false
@@ -14423,6 +14696,22 @@ components:
         - detail
         - severity
       type: object
+    ExchangeAccountPasswordMagicLinkRequest:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/ExchangeAccountPasswordMagicLinkRequest.json
+          format: uri
+          readOnly: true
+          type: string
+        flow_id:
+          format: uuid
+          type: string
+      required:
+        - flow_id
+      type: object
     ExchangeDetail:
       additionalProperties: false
       properties:
@@ -14507,6 +14796,22 @@ components:
       required:
         - name
         - value
+      type: object
+    ExchangeMagicLinkFlowInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/ExchangeMagicLinkFlowInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        flow_id:
+          format: uuid
+          type: string
+      required:
+        - flow_id
       type: object
     ExchangeReport:
       additionalProperties: false
@@ -15332,20 +15637,19 @@ components:
           format: uri
           readOnly: true
           type: string
-        code:
-          maxLength: 6
-          minLength: 6
-          pattern: ^[0-9]{6}$
-          type: string
-          writeOnly: true
         email:
           format: email
           maxLength: 254
           minLength: 1
           type: string
+        magic_link_proof:
+          maxLength: 512
+          minLength: 16
+          type: string
+          writeOnly: true
       required:
         - email
-        - code
+        - magic_link_proof
       type: object
     FederationSSOStartInputBody:
       additionalProperties: false
@@ -17131,6 +17435,55 @@ components:
         - user
         - memberships
       type: object
+    GlobalChallengeProviderView:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/GlobalChallengeProviderView.json
+          format: uri
+          readOnly: true
+          type: string
+        enabled:
+          description: 全局人机验证总开关(开启后,所有未单独覆盖的域名均兜底执行人机验证)
+          type: boolean
+        endpoint:
+          description: 自托管人机验证服务基础地址(cap / altcha_sentinel)、阿里云验证码 2.0 官方地域接入点(aliyun_captcha)、腾讯云天御白名单 API 端点(tencent_captcha)、MTCaptcha 验证模式/端点预设(mtcaptcha)或网易易盾官方校验域名白名单(yidun)
+          maxLength: 512
+          type:
+            - string
+            - "null"
+        provider:
+          description: 全局默认人机验证提供方(none = 未配置)
+          enum:
+            - none
+            - cap
+            - altcha_sentinel
+            - turnstile
+            - hcaptcha
+            - recaptcha_v2
+            - recaptcha_v3
+            - geetest
+            - aliyun_captcha
+            - tencent_captcha
+            - mtcaptcha
+            - yidun
+          type: string
+        secretConfigured:
+          description: 是否已配置密钥(密钥只写,永不回显)
+          type: boolean
+        siteKey:
+          description: 公开 site key(aliyun_captcha 为 <prefix>:<SceneId>;tencent_captcha 为数字 CaptchaAppId)
+          maxLength: 256
+          type:
+            - string
+            - "null"
+      required:
+        - enabled
+        - provider
+        - secretConfigured
+      type: object
     GlobalNetworkProxyInput:
       additionalProperties: false
       properties:
@@ -17235,10 +17588,28 @@ components:
           type:
             - integer
             - "null"
+        periodResetMode:
+          description: time 包刷新模式
+          enum:
+            - activation
+            - calendar
+          type: string
         priceUnits:
           description: 目录价(credit units),作为补偿套餐的原价
           format: int64
           type: integer
+        rateLimits:
+          $ref: "#/components/schemas/PackageRateLimits"
+          description: 套餐限流规则
+        spendingCaps:
+          $ref: "#/components/schemas/PackageSpendingCaps"
+          description: 套餐多维度消费上限
+        timezone:
+          description: 套餐自然日历时区
+          type: string
+        unlimitedQuota:
+          description: time 包不设周期花费上限(无限额度)
+          type: boolean
       required:
         - id
         - name
@@ -17765,6 +18136,18 @@ components:
           type:
             - integer
             - "null"
+        periodResetMode:
+          description: time 包刷新模式快照
+          enum:
+            - activation
+            - calendar
+          type: string
+        rateLimits:
+          $ref: "#/components/schemas/PackageRateLimits"
+          description: 套餐限流规则快照
+        spendingCaps:
+          $ref: "#/components/schemas/PackageSpendingCaps"
+          description: 套餐多维度消费上限快照
         status:
           description: 实例状态(到期时刻已过的生效套餐为 expired)
           enum:
@@ -17773,12 +18156,18 @@ components:
             - expired
             - revoked
           type: string
+        timezone:
+          description: 套餐自然日历时区快照
+          type: string
         totalUnits:
           description: usage 包总额度(含续费)
           format: int64
           type:
             - integer
             - "null"
+        unlimitedQuota:
+          description: time 包不设周期花费上限(无限额度)
+          type: boolean
       required:
         - id
         - name
@@ -19761,6 +20150,68 @@ components:
       required:
         - user_code
       type: object
+    InspectMagicLinkInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/InspectMagicLinkInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        token:
+          maxLength: 256
+          minLength: 16
+          type: string
+          writeOnly: true
+      required:
+        - token
+      type: object
+    InspectMagicLinkOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/InspectMagicLinkOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        masked_email:
+          type: string
+        operation_tag:
+          type: string
+        origin_device:
+          type: string
+        origin_ip_hint:
+          type: string
+        purpose:
+          enum:
+            - sign_in
+            - sign_up
+            - password_reset
+            - password_change
+            - email_change
+            - email_verify
+            - step_up
+            - federation_sign_up
+            - account_setup_email
+          type: string
+        redirect_to:
+          type: string
+        same_browser:
+          type: boolean
+      required:
+        - purpose
+        - masked_email
+        - origin_device
+        - expires_at
+        - same_browser
+      type: object
     InspectSessionTransferOutputBody:
       additionalProperties: false
       properties:
@@ -20772,10 +21223,11 @@ components:
             - string
             - "null"
         reason:
-          description: 不参与的原因:disabled_by_organization = 本组织停用,所有者的团队没有打开;disabled_by_team = 所有者的团队停用;not_found = 分组已删除
+          description: 不参与的原因:disabled_by_organization = 本组织停用,所有者的团队没有打开;disabled_by_team = 所有者的团队停用;package_required = 需要持有有效的绑定套餐;not_found = 分组已删除
           enum:
             - disabled_by_organization
             - disabled_by_team
+            - package_required
             - not_found
           type: string
         savedPosition:
@@ -20798,6 +21250,11 @@ components:
           description: 分组层计费倍率 = costMultiplierPpm × scopeRatePpm(PPM,不含组织链与团队链)
           format: int64
           type: integer
+        boundPackageIds:
+          description: 绑定到该分组的套餐目录 ID 列表
+          items:
+            type: string
+          type: array
         costMultiplierPpm:
           description: 分组自身的出站倍率(PPM)
           format: int64
@@ -20814,17 +21271,24 @@ components:
         name:
           description: 分组展示名
           type: string
+        packageCovered:
+          description: 该分组是否被密钥所有者当前持有的有效套餐覆盖
+          type: boolean
+        packageExclusive:
+          description: 该分组是否为套餐专属分组(不可由余额支付)
+          type: boolean
         position:
           description: 分组在尝试顺序里的位置(从 1 开始)
           format: int64
           type: integer
         reason:
-          description: 排在这个位置的依据:saved_order = 保存顺序;multiplier = 真实生效倍率;multiplier_tie_name = 倍率相同按名称;multiplier_tie_id = 倍率与名称都相同按 ID
+          description: 排在这个位置的依据:saved_order = 保存顺序;multiplier = 真实生效倍率;multiplier_tie_name = 倍率相同按名称;multiplier_tie_id = 倍率与名称都相同按 ID;package_priority = 套餐优先排序
           enum:
             - saved_order
             - multiplier
             - multiplier_tie_name
             - multiplier_tie_id
+            - package_priority
           type: string
         savedPosition:
           description: 指定分组在保存顺序里的位置(从 1 开始);价格意向为 null
@@ -20847,6 +21311,9 @@ components:
         - billedMultiplierPpm
         - effectiveMultiplierPpm
         - reason
+        - packageCovered
+        - packageExclusive
+        - boundPackageIds
       type: object
     LLMKeyRouteGroupsView:
       additionalProperties: false
@@ -21921,18 +22388,24 @@ components:
           readOnly: true
           type: string
         groups:
-          description: 成员可以看到、选择与使用的本组织供应商分组:成员所属团队打开的分组,没有团队时为本组织打开的分组。按价格意向的尝试顺序排列(billedMultiplierPpm 从低到高,倍率相同按名称、再按 ID),与网关的分组顺序是同一个函数;价格意向编辑器按区间筛选时保持这个顺序
+          description: 成员可以看到的本组织供应商分组(含套餐专属可见提示分组):按套餐优先低倍率顺序排列，与网关分组顺序同一函数
           items:
             $ref: "#/components/schemas/LlmTokenProviderGroupOptionView"
           type: array
+        heldPackages:
+          description: 目标成员当前持有的有效套餐列表(含未过期但额度用尽)，供密钥创建/编辑页一键动态绑定套餐
+          items:
+            $ref: "#/components/schemas/LlmTokenHeldPackageView"
+          type: array
         unavailableGroups:
-          description: 成员的 LLM key(未吊销)仍绑定着、但被成员的团队或本组织停用的分组(按名称升序);这些 key 的请求不会经过它们
+          description: 成员的 LLM key(未吊销)仍绑定着、但已不可用的分组(按名称升序);这些 key 的请求不会经过它们
           items:
             $ref: "#/components/schemas/LlmTokenUnavailableProviderGroupView"
           type: array
       required:
         - groups
         - unavailableGroups
+        - heldPackages
       type: object
     ListLLMTokensResultBody:
       additionalProperties: false
@@ -22342,6 +22815,24 @@ components:
         - total
         - page
         - pageSize
+      type: object
+    ListProviderGroupPackageOptionsResultBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/ListProviderGroupPackageOptionsResultBody.json
+          format: uri
+          readOnly: true
+          type: string
+        packages:
+          description: 本组织可绑定到供应商分组的套餐目录项列表(含各团队目录覆盖项)
+          items:
+            $ref: "#/components/schemas/ProviderGroupPackageOptionView"
+          type: array
+      required:
+        - packages
       type: object
     ListProviderGroupsResultBody:
       additionalProperties: false
@@ -22803,33 +23294,6 @@ components:
       required:
         - users
       type: object
-    LlmKeyAccountSetupEmailCodeInputBody:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - //api/schemas/LlmKeyAccountSetupEmailCodeInputBody.json
-          format: uri
-          readOnly: true
-          type: string
-        email:
-          format: email
-          maxLength: 254
-          minLength: 1
-          type: string
-        locale:
-          description: 验证码邮件的语言(界面当前的语言);省略时为 en-US
-          enum:
-            - zh-CN
-            - zh-TW
-            - en-US
-            - ja-JP
-            - ru-RU
-          type: string
-      required:
-        - email
-      type: object
     LlmKeyAccountSetupEmailInputBody:
       additionalProperties: false
       properties:
@@ -22840,20 +23304,44 @@ components:
           format: uri
           readOnly: true
           type: string
-        code:
-          maxLength: 6
-          minLength: 6
-          pattern: ^[0-9]{6}$
+        flow_id:
+          format: uuid
           type: string
-          writeOnly: true
+      required:
+        - flow_id
+      type: object
+    LlmKeyAccountSetupEmailMagicLinkInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/LlmKeyAccountSetupEmailMagicLinkInputBody.json
+          format: uri
+          readOnly: true
+          type: string
         email:
           format: email
           maxLength: 254
           minLength: 1
           type: string
+        locale:
+          description: 确认邮件的语言(界面当前的语言);省略时为 en-US
+          enum:
+            - zh-CN
+            - zh-TW
+            - en-US
+            - ja-JP
+            - ru-RU
+          type: string
+        operation_tag:
+          maxLength: 64
+          type: string
+        redirect_to:
+          maxLength: 512
+          type: string
       required:
         - email
-        - code
       type: object
     LlmKeyAccountSetupFactorOutputBody:
       additionalProperties: false
@@ -23061,6 +23549,12 @@ components:
           items:
             type: string
           type: array
+        boundPackageDefinitionIds:
+          description: 动态绑定的套餐目录 ID 列表(运行时动态展开为套餐当前绑定的分组)
+          items:
+            type: string
+          maxItems: 200
+          type: array
         browserLoginEnabled:
           description: 允许用该 token 在登录页进入只读控制台(查看自己的请求记录、用量与限额);省略 = 沿用组织的默认值(列表响应的 newTokenBrowserLogin)
           type: boolean
@@ -23083,12 +23577,18 @@ components:
           description: 到期时间(RFC3339,必须晚于当前时间;省略 = 永不过期)
           format: date-time
           type: string
+        fundingMode:
+          description: 扣费方式:both(默认,套餐与余额)/ package_only(仅使用套餐额度)/ wallet_only(仅使用余额)
+          type: string
         limits:
           $ref: "#/components/schemas/QuotaLimitsInput"
           description: 创建时一并保存的限额(user_key scope);省略或全 0 = 不创建限额策略。非空时需要 quota_policy:write;为本人新建密钥时作为首次设置允许，代成员新建时调用方还须能设置该成员的 user 限额(与 createQuotaPolicy 同一设置者规则),否则 403;失败时密钥不创建
         name:
           description: LLM token 名称(如 my-app-prod);去掉首尾空白后 1–128 个字符,不含换行等控制字符
           type: string
+        prioritizePackageGroups:
+          description: 是否默认优先路由到套餐覆盖的分组(省略默认 true;false 时严格保持手动顺序)
+          type: boolean
         privacyFilterUpstreamEnabled:
           description: 发往上游的请求是否应用隐私过滤;省略 = 沿用默认值
           type: boolean
@@ -23224,6 +23724,11 @@ components:
           items:
             type: string
           type: array
+        boundPackageDefinitionIds:
+          description: 动态绑定的套餐目录 ID 列表(空数组=清空;省略=不改动)
+          items:
+            type: string
+          type: array
         browserLoginEnabled:
           description: 允许用该 token 在登录页进入只读控制台;关闭后已登录的只读会话在下一次请求失效;省略 = 不改动
           type: boolean
@@ -23248,9 +23753,15 @@ components:
           type:
             - string
             - "null"
+        fundingMode:
+          description: 扣费方式(both/package_only/wallet_only);省略 = 不改动
+          type: string
         name:
           description: token 名称;规则与创建相同(去掉首尾空白后 1–128 个字符,不含换行等控制字符);已吊销的 token 不能改名(409);省略 = 不改动
           type: string
+        prioritizePackageGroups:
+          description: 是否默认优先路由到套餐覆盖的分组(省略=不改动)
+          type: boolean
         privacyFilterUpstreamEnabled:
           description: 发往上游的请求是否应用隐私过滤
           type: boolean
@@ -23267,6 +23778,43 @@ components:
         routeStrategy:
           description: 路由策略(pinned/intent)
           type: string
+      type: object
+    LlmTokenHeldPackageView:
+      additionalProperties: false
+      properties:
+        boundProviderGroupIds:
+          description: 该套餐当前动态绑定的供应商分组 ID 列表
+          items:
+            type: string
+          type: array
+        expiresAt:
+          description: 到期时间(RFC3339;若持有同目录多份有效套餐取最晚到期时间;永久有效省略)
+          format: date-time
+          type: string
+        id:
+          description: 套餐目录 ID(packageDefinitionId)
+          type: string
+        kind:
+          description: 套餐类型
+          enum:
+            - usage
+            - time
+          type: string
+        name:
+          description: 套餐展示名
+          type: string
+        status:
+          description: 持有的有效套餐状态(未过期且未撤销;已用尽但未过期仍保留分组访问权限)
+          enum:
+            - active
+            - exhausted
+          type: string
+      required:
+        - id
+        - name
+        - kind
+        - status
+        - boundProviderGroupIds
       type: object
     LlmTokenModelSupplyResultBody:
       additionalProperties: false
@@ -23346,6 +23894,11 @@ components:
           description: 分组层计费倍率 = costMultiplierPpm × scopeRatePpm(PPM,不含组织链与团队链)
           format: int64
           type: integer
+        boundPackages:
+          description: 绑定到该分组的套餐目录摘要列表(非专属分组为空数组)
+          items:
+            $ref: "#/components/schemas/ProviderGroupBoundPackageRef"
+          type: array
         costMultiplierPpm:
           description: 分组自身的出站倍率(PPM,1_000_000 = 1.0x)
           format: int64
@@ -23360,15 +23913,24 @@ components:
         groupTag:
           description: 稳定分组标签
           type: string
+        hasBoundPackage:
+          description: 目标成员当前是否持有该分组对应的有效绑定套餐(非专属分组为 false)
+          type: boolean
         id:
           type: string
         name:
           description: 分组展示名
           type: string
+        packageRestricted:
+          description: 该分组是否绑定了专属套餐(仅持有有效绑定套餐可绑定与调用，余额不可支付)
+          type: boolean
         scopeRatePpm:
           description: 成员的组织与团队对该分组设置的额外倍率之积(PPM;未设置为 1_000_000)
           format: int64
           type: integer
+        visibleWithoutBoundPackage:
+          description: 管理员是否开启了未持有绑定套餐时可见
+          type: boolean
       required:
         - id
         - name
@@ -23377,6 +23939,10 @@ components:
         - scopeRatePpm
         - billedMultiplierPpm
         - effectiveMultiplierPpm
+        - packageRestricted
+        - hasBoundPackage
+        - visibleWithoutBoundPackage
+        - boundPackages
       type: object
     LlmTokenResultBody:
       additionalProperties: false
@@ -23406,10 +23972,11 @@ components:
           description: 分组展示名
           type: string
         reason:
-          description: 停用它的层级:organization = 本组织停用且成员的团队没有打开;team = 成员的团队(或其上级团队)停用
+          description: 不可用的原因:organization = 本组织停用且成员的团队没有打开;team = 成员的团队(或其上级团队)停用;package_required = 需要持有有效的绑定套餐
           enum:
             - organization
             - team
+            - package_required
           type: string
       required:
         - id
@@ -23437,6 +24004,11 @@ components:
           type: array
         allowedProviderGroupIds:
           description: pinned 策略的分组白名单(数组序=fallback 顺序;空=不限制)
+          items:
+            type: string
+          type: array
+        boundPackageDefinitionIds:
+          description: 动态绑定的套餐目录 ID 列表;运行时动态展开为套餐当前绑定的全部供应商分组并与 allowedProviderGroupIds 取并集
           items:
             type: string
           type: array
@@ -23476,6 +24048,13 @@ components:
         expires_at:
           description: 过期时间(RFC3339;无则永久)
           type: string
+        fundingMode:
+          description: 扣费方式(both=套餐与余额;package_only=仅使用套餐额度;wallet_only=仅使用余额)
+          enum:
+            - both
+            - package_only
+            - wallet_only
+          type: string
         id:
           description: LLM token (api_key) ID
           type: string
@@ -23494,6 +24073,9 @@ components:
         prefix:
           description: token 前缀(可明文展示,非完整密钥);credentialFormat=cc_hub 时为 CC Hub 的掩码显示(前 4 个字符、••••••、后 4 个字符),原样展示
           type: string
+        prioritizePackageGroups:
+          description: 是否默认优先路由到套餐覆盖的分组(默认 true;false 时严格保持用户手动排序)
+          type: boolean
         privacyFilterUpstreamEnabled:
           description: 发往上游供应商的请求是否应用隐私过滤
           type: boolean
@@ -23538,6 +24120,10 @@ components:
         routeStrategy:
           description: 路由策略(pinned=显式分组;intent=价格意向区间)
           type: string
+        secretLastFour:
+          description: 密钥完整明文的实际后 4 位(用于列表脱敏展示,如 cch_llm_****ab12);旧版未保存密文且未回填的密钥省略
+          maxLength: 4
+          type: string
         status:
           description: 状态:吊销优先，其次过期，其次停用
           enum:
@@ -23558,7 +24144,10 @@ components:
         - created_at
         - keyPrefix
         - routeStrategy
+        - fundingMode
         - allowedProviderGroupIds
+        - boundPackageDefinitionIds
+        - prioritizePackageGroups
         - routeIntentMinPpm
         - routeIntentMaxPpm
         - allowedModels
@@ -23581,7 +24170,7 @@ components:
           description: 会话是否仍然有效
           type: boolean
         amr:
-          description: 认证方式(pwd、email_otp、webauthn、oauth、sso、totp、recovery_code、llm_token)
+          description: 认证方式(pwd、email_otp、magic_link、webauthn、oauth、sso、totp、recovery_code、llm_token)
           items:
             type: string
           type: array
@@ -24387,6 +24976,24 @@ components:
         periodQuotaUnits:
           format: int64
           type: integer
+        periodResetMode:
+          description: time 包刷新模式
+          enum:
+            - activation
+            - calendar
+          type: string
+        rateLimits:
+          $ref: "#/components/schemas/PackageRateLimits"
+          description: 套餐限流规则
+        spendingCaps:
+          $ref: "#/components/schemas/PackageSpendingCaps"
+          description: 套餐多维度消费上限
+        timezone:
+          description: 套餐自然日历时区
+          type: string
+        unlimitedQuota:
+          description: time 包不设周期花费上限(无限额度)
+          type: boolean
       required:
         - kind
       type: object
@@ -24796,6 +25403,163 @@ components:
         - clawback
         - reason
       type: object
+    MagicLinkExchangeMFABody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/MagicLinkExchangeMFABody.json
+          format: uri
+          readOnly: true
+          type: string
+        kind:
+          enum:
+            - mfa_required
+          type: string
+        mfa:
+          $ref: "#/components/schemas/IdentityMFARequiredBody"
+        operation_tag:
+          type: string
+        purpose:
+          type: string
+        redirect_to:
+          type: string
+      required:
+        - kind
+        - purpose
+        - mfa
+      type: object
+    MagicLinkExchangeProofBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/MagicLinkExchangeProofBody.json
+          format: uri
+          readOnly: true
+          type: string
+        action_proof:
+          type: string
+        email:
+          type: string
+        federation_kind:
+          type: string
+        invitation_token:
+          type: string
+        invite_code:
+          type: string
+        kind:
+          enum:
+            - proof
+          type: string
+        operation_tag:
+          type: string
+        purpose:
+          type: string
+        redirect_to:
+          type: string
+      required:
+        - kind
+        - purpose
+        - email
+        - action_proof
+      type: object
+    MagicLinkExchangeSessionBody:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - session
+          type: string
+        operation_tag:
+          type: string
+        purpose:
+          type: string
+        redirect_to:
+          type: string
+        session:
+          $ref: "#/components/schemas/IdentitySessionResponseBody"
+      required:
+        - kind
+        - purpose
+        - session
+      type: object
+    MagicLinkFlowStatusInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/MagicLinkFlowStatusInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        flow_id:
+          format: uuid
+          type: string
+      required:
+        - flow_id
+      type: object
+    MagicLinkFlowStatusOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/MagicLinkFlowStatusOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        can_exchange:
+          type: boolean
+        expires_at:
+          format: date-time
+          type: string
+        flow_id:
+          type: string
+        status:
+          enum:
+            - pending
+            - approved
+            - consumed
+            - rejected
+            - expired
+            - revoked
+          type: string
+      required:
+        - flow_id
+        - status
+        - expires_at
+        - can_exchange
+      type: object
+    MagicLinkSendResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/MagicLinkSendResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        accepted:
+          type: boolean
+        expires_in:
+          format: int64
+          type: integer
+        flow_id:
+          type: string
+        retry_after:
+          format: int64
+          type: integer
+      required:
+        - accepted
+        - flow_id
+        - expires_in
+        - retry_after
+      type: object
     MailPreviewInputBody:
       additionalProperties: false
       properties:
@@ -24877,7 +25641,7 @@ components:
           type: string
         publicUrl:
           $ref: "#/components/schemas/MailPublicURLReadinessView"
-          description: 站点公开地址(邀请与内容安全邮件的链接需要它)
+          description: 站点公开地址(Magic Link、邀请与内容安全邮件的链接需要它)
         scenes:
           description: 每个场景现在能否发出;组织层级只含组织场景
           items:
@@ -24888,7 +25652,7 @@ components:
           description: 该层级生效的发件服务器
         systemSmtp:
           $ref: "#/components/schemas/MailReadinessCheckView"
-          description: 全局层级时:平台场景(登录、注册与验证码)使用的 system 组织发件服务器
+          description: 全局层级时:平台场景(登录、注册与 Magic Link)使用的 system 组织发件服务器
       required:
         - smtp
         - publicUrl
@@ -24915,10 +25679,10 @@ components:
           enum:
             - new_device_login
             - signup
-            - signup_verify_code
-            - password_reset_code
-            - login_code
-            - email_change_code
+            - signup_magic_link
+            - password_reset_magic_link
+            - login_magic_link
+            - email_change_magic_link
             - low_balance
             - package_expiry
             - account_suspended
@@ -24977,10 +25741,10 @@ components:
           enum:
             - new_device_login
             - signup
-            - signup_verify_code
-            - password_reset_code
-            - login_code
-            - email_change_code
+            - signup_magic_link
+            - password_reset_magic_link
+            - login_magic_link
+            - email_change_magic_link
             - low_balance
             - balance_exhausted
             - package_expiry
@@ -25832,6 +26596,11 @@ components:
           items:
             type: string
           type: array
+        boundPackageDefinitionIds:
+          description: 动态绑定的套餐目录 ID 列表;运行时动态展开为套餐当前绑定的全部供应商分组并与 allowedProviderGroupIds 取并集
+          items:
+            type: string
+          type: array
         browserLoginEnabled:
           description: 是否允许用该 token 登录只读控制台
           type: boolean
@@ -25871,6 +26640,13 @@ components:
           description: 过期时间(RFC3339;永久有效时省略)
           format: date-time
           type: string
+        fundingMode:
+          description: 扣费方式(both=套餐与余额;package_only=仅使用套餐额度;wallet_only=仅使用余额)
+          enum:
+            - both
+            - package_only
+            - wallet_only
+          type: string
         id:
           description: LLM key (api_key) ID
           type: string
@@ -25890,6 +26666,9 @@ components:
         prefix:
           description: 明文 token 的前缀部分,非 secret;credentialFormat=cc_hub 时为 CC Hub 的掩码显示,原样展示
           type: string
+        prioritizePackageGroups:
+          description: 是否默认优先路由到套餐覆盖的分组(默认 true;false 时严格保持用户手动排序)
+          type: boolean
         privacyFilterUpstreamEnabled:
           description: 发往上游供应商的请求是否应用隐私过滤
           type: boolean
@@ -25932,6 +26711,10 @@ components:
         routeStrategy:
           description: 路由策略(pinned=显式分组;intent=价格意向区间)
           type: string
+        secretLastFour:
+          description: 密钥完整明文的实际后 4 位(用于列表脱敏展示);旧版未保存密文且未回填的密钥省略
+          maxLength: 4
+          type: string
         secretRecoverable:
           description: key 是否保存了与当前加密器匹配的密文信封;为 false 时创建时只保存了哈希，完整内容无法再查看
           type: boolean
@@ -25956,7 +26739,10 @@ components:
         - purpose
         - createdAt
         - routeStrategy
+        - fundingMode
         - allowedProviderGroupIds
+        - boundPackageDefinitionIds
+        - prioritizePackageGroups
         - routeIntentMinPpm
         - routeIntentMaxPpm
         - allowedModels
@@ -26061,6 +26847,9 @@ components:
           description: 激活时刻
           format: date-time
           type: string
+        capUsage:
+          $ref: "#/components/schemas/WalletPackageCapUsageView"
+          description: 套餐各消费上限维度的当前用量与重置时刻(仅生效中且配置了消费上限的套餐)
         expiresAt:
           description: 到期时刻;null = 长期有效
           format: date-time
@@ -26107,12 +26896,21 @@ components:
           type:
             - integer
             - "null"
+        periodResetMode:
+          description: time 包刷新模式快照:activation = 按激活时刻滚动(默认);calendar = 按自然日历重置
+          enum:
+            - activation
+            - calendar
+          type: string
         proratedRefundUnits:
           description: 已付金额按未用比例的退款(usage 包按剩余额度,time 包按剩余时间);null = 没有到期时刻的 time 包无法按时间折算
           format: int64
           type:
             - integer
             - "null"
+        rateLimits:
+          $ref: "#/components/schemas/PackageRateLimits"
+          description: 套餐限流规则快照(RPM / 并发请求 / 并发会话与多份叠加策略);空表示不限流
         reference:
           description: 获得凭据:购买为订单号,兑换码为码(掩码),补偿为补偿明细编号
           type: string
@@ -26134,12 +26932,21 @@ components:
             - redeem
             - grant
           type: string
+        spendingCaps:
+          $ref: "#/components/schemas/PackageSpendingCaps"
+          description: 套餐多维度消费上限快照(总上限 / 自然日 / 自然周 / 自然月)
+        timezone:
+          description: 套餐自然日历周期与自然日/周/月消费上限使用的 IANA 时区快照;省略表示 UTC
+          type: string
         totalUnits:
           description: usage 包总额度(含续费)
           format: int64
           type:
             - integer
             - "null"
+        unlimitedQuota:
+          description: time 包不设周期花费上限(无限额度)
+          type: boolean
         usedUnits:
           description: 累计承担的调用费用
           format: int64
@@ -26224,6 +27031,9 @@ components:
         activeSessions:
           $ref: "#/components/schemas/MemberQuotaChangeBody"
           description: 并发会话数
+        concurrentRequests:
+          $ref: "#/components/schemas/MemberQuotaChangeBody"
+          description: 并发请求数
         credit1d:
           $ref: "#/components/schemas/MemberQuotaChangeBody"
           description: 1 天窗口额度(credit units)
@@ -26314,6 +27124,7 @@ components:
           description: 维度
           enum:
             - activeSessions
+            - concurrentRequests
             - rpm
             - credit5h
             - credit1d
@@ -26934,6 +27745,14 @@ components:
           items:
             type: string
           type: array
+        codex_effort_levels:
+          description: Codex 发现接口展示的 reasoning effort 档位(允许包含 ultra / persistent 等 Codex 扩展档位)
+          items:
+            type: string
+          type: array
+        default_effort:
+          description: 模型默认的 reasoning effort 档位
+          type: string
         disabledVariants:
           description: 禁用的非官方变体键或非官方模型别名
           items:
@@ -26946,6 +27765,9 @@ components:
           type: array
         extendedThinking:
           description: 接受 thinking.type=enabled 与 budget_tokens
+          type: boolean
+        fast_mode:
+          description: 模型是否支持 Fast / priority 加速模式(true=支持,false=不支持,省略=未登记)
           type: boolean
         fineGrainedToolStreaming:
           description: 接受 eager_input_streaming,工具输入逐段流出
@@ -26984,6 +27806,9 @@ components:
           type: array
         toolSearch:
           description: 接受 defer_loading 与 tool_reference(tool search)
+          type: boolean
+        ultrafast_mode:
+          description: 模型是否支持 Ultrafast 极速模式(true=支持,false=不支持,省略=未登记)
           type: boolean
         variantAliases:
           additionalProperties:
@@ -29933,11 +30758,13 @@ components:
           format: int64
           type: integer
         key:
-          description: intake=接入;planning=规划与排队(含交付响应之前的上游尝试);upstreamWait=上游等待(建连、首字节与首个内容);streaming=流式输出;finalize=收尾
+          description: intake=接入;planning=规划与排队(含交付响应之前的上游尝试);upstreamWait=上游等待(建连、上传并等待上游返回响应头;旧记录或非流式为到首个响应字节);waiting=等待首字节(收到上游响应头后等待首个流式字节);firstContent=首个内容(从首个响应字节到首个有效内容);streaming=流式输出;finalize=收尾
           enum:
             - intake
             - planning
             - upstreamWait
+            - waiting
+            - firstContent
             - streaming
             - finalize
           type: string
@@ -30017,6 +30844,24 @@ components:
           items:
             $ref: "#/components/schemas/MyUsagePhase"
           type: array
+        requestSentMs:
+          description: 最终尝试向上游完整写出请求（WroteRequest）相对请求开始的毫秒数
+          format: int64
+          type:
+            - integer
+            - "null"
+        responseHeaderMs:
+          description: 上游 HTTP 响应头到达时间（流式通道建立，相对请求开始）
+          format: int64
+          type:
+            - integer
+            - "null"
+        routingFinishedMs:
+          description: 首次路由规划结束相对请求开始的毫秒数(外显 TTFB/TTFT 计时起点)
+          format: int64
+          type:
+            - integer
+            - "null"
         tpsBasis:
           description: 输出速度的计时起点
           enum:
@@ -30045,6 +30890,9 @@ components:
             - "null"
       required:
         - durationMs
+        - routingFinishedMs
+        - requestSentMs
+        - responseHeaderMs
         - ttfbMs
         - ttftMs
         - tpsMilli
@@ -31794,6 +32642,37 @@ components:
             $ref: "#/components/schemas/Rule"
           type: array
       type: object
+    PackageRateLimits:
+      additionalProperties: false
+      properties:
+        activeSessions:
+          format: int64
+          type: integer
+        concurrentRequests:
+          format: int64
+          type: integer
+        rpm:
+          format: int64
+          type: integer
+        stackingMode:
+          type: string
+      type: object
+    PackageSpendingCaps:
+      additionalProperties: false
+      properties:
+        dailyUnits:
+          format: int64
+          type: integer
+        monthlyUnits:
+          format: int64
+          type: integer
+        totalUnits:
+          format: int64
+          type: integer
+        weeklyUnits:
+          format: int64
+          type: integer
+      type: object
     PackageVersionView:
       additionalProperties: false
       properties:
@@ -32459,7 +33338,49 @@ components:
         summary:
           $ref: "#/components/schemas/PerfSummary"
           description: 整个范围合并后的数据
+        tpsByServiceTier:
+          description: 按上游响应 service tier 拆分后的输出速度分位数序列;未公开性能指标、任务类型模型或无样本时省略
+          items:
+            $ref: "#/components/schemas/PerfServiceTierSeries"
+          type: array
       required:
+        - summary
+        - buckets
+      type: object
+    PerfServiceTierBucket:
+      additionalProperties: false
+      properties:
+        start:
+          description: 时间桶起点(含)
+          format: date-time
+          type: string
+        tps:
+          description: 该服务档位在此时间桶的输出速度分位数(token / 秒,按响应的 tpsBasis 口径);无样本时为 null
+          oneOf:
+            - $ref: "#/components/schemas/PerfPercentileSet"
+            - type: "null"
+      required:
+        - start
+        - tps
+      type: object
+    PerfServiceTierSeries:
+      additionalProperties: false
+      properties:
+        buckets:
+          description: 与主序列 buckets 一一对应的各时间桶输出速度分位数
+          items:
+            $ref: "#/components/schemas/PerfServiceTierBucket"
+          type: array
+        serviceTier:
+          description: 响应 service tier(如 default / flex / priority / fast / ultrafast / reserved / auto)
+          type: string
+        summary:
+          description: 整个范围合并后的输出速度分位数(token / 秒,按响应的 tpsBasis 口径);无样本时为 null
+          oneOf:
+            - $ref: "#/components/schemas/PerfPercentileSet"
+            - type: "null"
+      required:
+        - serviceTier
         - summary
         - buckets
       type: object
@@ -36520,6 +37441,10 @@ components:
             - commandcode
             - opencode
             - deepseek
+            - moonshot
+            - siliconflow
+            - openrouter
+            - novita
             - kimi
             - zhipu
             - minimax
@@ -39613,6 +40538,26 @@ components:
         - id
         - name
       type: object
+    ProviderGroupBoundPackageRef:
+      additionalProperties: false
+      properties:
+        id:
+          description: 套餐目录 ID
+          type: string
+        kind:
+          description: 套餐类型(usage/time)
+          enum:
+            - usage
+            - time
+          type: string
+        name:
+          description: 套餐展示名
+          type: string
+      required:
+        - id
+        - name
+        - kind
+      type: object
     ProviderGroupBoundProviderKey:
       additionalProperties: false
       properties:
@@ -39784,6 +40729,39 @@ components:
         - rules
         - memberModelCount
         - availableModelCount
+      type: object
+    ProviderGroupPackageOptionView:
+      additionalProperties: false
+      properties:
+        boundProviderGroupIds:
+          description: 该套餐当前已绑定的本组织供应商分组 ID 列表
+          items:
+            type: string
+          type: array
+        id:
+          description: 套餐目录 ID
+          type: string
+        kind:
+          description: 套餐类型
+          enum:
+            - usage
+            - time
+          type: string
+        name:
+          description: 套餐展示名
+          type: string
+        visibility:
+          description: 套餐可见性
+          enum:
+            - public
+            - hidden
+          type: string
+      required:
+        - id
+        - name
+        - kind
+        - visibility
+        - boundProviderGroupIds
       type: object
     ProviderGroupRef:
       additionalProperties: false
@@ -40032,6 +41010,11 @@ components:
           format: uri
           readOnly: true
           type: string
+        boundPackageDefinitionIds:
+          description: 绑定到该分组的套餐目录 ID 列表(非空表示套餐专属分组，余额不可支付)
+          items:
+            type: string
+          type: array
         costMultiplierPpm:
           format: int64
           type: integer
@@ -40063,6 +41046,9 @@ components:
           type:
             - string
             - "null"
+        visibleWithoutBoundPackage:
+          description: 未持有绑定套餐的用户是否可见该分组(默认 false 隐藏;开启后仅可见提示，仍需持有有效套餐才可绑定与调用)
+          type: boolean
       required:
         - id
         - orgId
@@ -40071,6 +41057,8 @@ components:
         - description
         - costMultiplierPpm
         - routingStrategy
+        - boundPackageDefinitionIds
+        - visibleWithoutBoundPackage
         - memberCount
         - createdAt
         - updatedAt
@@ -40237,6 +41225,10 @@ components:
             - commandcode
             - opencode
             - deepseek
+            - moonshot
+            - siliconflow
+            - openrouter
+            - novita
             - kimi
             - zhipu
             - minimax
@@ -41141,12 +42133,13 @@ components:
           minimum: 0
           type: integer
         credential_type:
-          description: 凭据类型(由密钥内容得出):api_key=普通字符串密钥;service_account=Google Cloud 服务账号 JSON;azure_api_key=Azure OpenAI 资源密钥;azure_entra=Entra ID 应用凭据;volc_speech=火山引擎豆包语音凭据;bce_ak_sk=百度智能云 AK/SK;aliyun_ak_sk=阿里云 AK/SK
+          description: 凭据类型(由密钥内容得出):api_key=普通字符串密钥;service_account=Google Cloud 服务账号 JSON;azure_api_key=Azure OpenAI 资源密钥;azure_entra=Entra ID 应用凭据;aws_sigv4=AWS SigV4 凭据;volc_speech=火山引擎豆包语音凭据;bce_ak_sk=百度智能云 AK/SK;aliyun_ak_sk=阿里云 AK/SK
           enum:
             - api_key
             - service_account
             - azure_api_key
             - azure_entra
+            - aws_sigv4
             - volc_speech
             - bce_ak_sk
             - aliyun_ak_sk
@@ -42184,8 +43177,12 @@ components:
           type: string
         color:
           type: string
+        colorCustom:
+          type: boolean
         colorDark:
           type: string
+        colorDarkCustom:
+          type: boolean
         iconUrl:
           type: string
         logoDarkUrl:
@@ -42229,12 +43226,6 @@ components:
           type: string
         docsUrl:
           type: string
-        emailCodePasswordReset:
-          type: boolean
-        emailCodeSignIn:
-          type: boolean
-        emailCodeSignUp:
-          type: boolean
         footerHast:
           $ref: "#/components/schemas/PublicContentRoot"
         footerHtml:
@@ -42251,6 +43242,12 @@ components:
           type: string
         locale:
           type: string
+        magicLinkPasswordReset:
+          type: boolean
+        magicLinkSignIn:
+          type: boolean
+        magicLinkSignUp:
+          type: boolean
         mailConfigured:
           type: boolean
         maintenanceMode:
@@ -42285,6 +43282,8 @@ components:
           type: array
         terms:
           $ref: "#/components/schemas/PublicSiteRichBlock"
+        theme:
+          $ref: "#/components/schemas/PublicSiteTheme"
       required:
         - systemName
         - defaultLocale
@@ -42293,9 +43292,9 @@ components:
         - allowFederatedRegistration
         - allowRegistration
         - mailConfigured
-        - emailCodeSignUp
-        - emailCodeSignIn
-        - emailCodePasswordReset
+        - magicLinkSignUp
+        - magicLinkSignIn
+        - magicLinkPasswordReset
         - registrationSkipEmailVerification
         - modelsPageEnabled
         - statusPageEnabled
@@ -42310,6 +43309,7 @@ components:
         - maintenanceMode
         - locale
         - brand
+        - theme
         - contacts
         - publicLocales
         - searchIndexing
@@ -42368,6 +43368,29 @@ components:
         - labels
         - href
         - kind
+      type: object
+    PublicSiteTheme:
+      additionalProperties: false
+      properties:
+        customThemes:
+          items:
+            $ref: "#/components/schemas/SiteCustomTheme"
+          maxItems: 12
+          type: array
+        dark:
+          type: string
+        light:
+          type: string
+        scope:
+          enum:
+            - global
+            - organization
+            - team
+            - domain
+          type: string
+      required:
+        - light
+        - dark
       type: object
     PublicStatusBody:
       additionalProperties: false
@@ -42764,11 +43787,29 @@ components:
           format: int64
           maximum: 9007199254740991
           type: integer
+        periodResetMode:
+          description: time 包刷新模式:activation = 按激活时刻滚动(默认);calendar = 按自然日历重置
+          enum:
+            - activation
+            - calendar
+          type: string
         priceUnits:
           description: 新成员的实付价(credit units)
           format: int64
           maximum: 9007199254740991
           type: integer
+        rateLimits:
+          $ref: "#/components/schemas/PackageRateLimits"
+          description: 套餐限流规则(RPM / 并发请求 / 并发会话与多份叠加策略);空表示不限流
+        spendingCaps:
+          $ref: "#/components/schemas/PackageSpendingCaps"
+          description: 套餐多维度消费上限(总上限 / 自然日 / 自然周 / 自然月)
+        timezone:
+          description: 套餐自然日历周期与自然日/周/月消费上限使用的 IANA 时区;省略表示 UTC
+          type: string
+        unlimitedQuota:
+          description: time 包不设周期花费上限(无限额度)
+          type: boolean
       required:
         - id
         - name
@@ -43081,6 +44122,11 @@ components:
           format: int64
           minimum: 0
           type: integer
+        concurrentRequests:
+          description: 并发请求数上限(0 = 不限制)
+          format: int64
+          minimum: 0
+          type: integer
         credit1d:
           description: 1 天窗口信用额度(units;0 = 不限制)
           format: int64
@@ -43119,6 +44165,10 @@ components:
           description: 并发会话上限(0 = 不限制)
           format: int64
           type: integer
+        concurrentRequests:
+          description: 并发请求数上限(0 = 不限制)
+          format: int64
+          type: integer
         credit1d:
           description: 1 天窗口信用额度(units,1 credit = 10^10 units;0 = 不限制)
           format: int64
@@ -43145,6 +44195,7 @@ components:
           type: integer
       required:
         - activeSessions
+        - concurrentRequests
         - rpm
         - credit5h
         - credit1d
@@ -43380,6 +44431,7 @@ components:
           enum:
             - rpm
             - activeSessions
+            - concurrentRequests
             - credit5h
             - credit1d
             - credit1w
@@ -43411,7 +44463,7 @@ components:
           format: date-time
           type: string
         windowKind:
-          description: 计数方式:fixed = 固定窗口(组织固定模式与策略的 calendar / cycle / aligned,到 resetAt 整体清零);rolling = 滚动窗口，逐个请求精确计数;rolling_cf = 滚动窗口的两段估算(当前计数桶加上一个桶按比例折算);anchored = 5 小时从窗口内首次使用起算;total = 累计;concurrency / unique_keys = 并发
+          description: 计数方式:fixed = 固定窗口(组织固定模式与策略的 calendar / cycle / aligned,到 resetAt 整体清零);rolling = 滚动窗口，逐个请求精确计数;rolling_cf = 滚动窗口的两段估算(当前计数桶加上一个桶按比例折算);anchored = 5 小时从窗口内首次使用起算;total = 累计;concurrency / unique_keys / lease = 并发与活跃租约
           enum:
             - fixed
             - rolling
@@ -43420,9 +44472,10 @@ components:
             - total
             - concurrency
             - unique_keys
+            - lease
           type: string
         windowStart:
-          description: 当前生效窗口的起点。fixed:窗口起点;rolling:现在往前一个窗口长度(策略手动清零晚于它时为清零时刻);rolling_cf:当前计数桶的起点(按 Unix 时间整除窗口长度对齐);anchored:窗口内首次使用的时刻，还没有使用时缺省;total、concurrency、unique_keys 缺省
+          description: 当前生效窗口的起点。fixed:窗口起点;rolling:现在往前一个窗口长度(策略手动清零晚于它时为清零时刻);rolling_cf:当前计数桶的起点(按 Unix 时间整除窗口长度对齐);anchored:窗口内首次使用的时刻，还没有使用时缺省;total、concurrency、unique_keys、lease 缺省
           format: date-time
           type: string
       required:
@@ -45747,17 +46800,17 @@ components:
           format: uri
           readOnly: true
           type: string
-        code:
-          maxLength: 6
-          minLength: 6
-          pattern: ^[0-9]{6}$
-          type: string
-          writeOnly: true
         email:
           format: email
           maxLength: 254
           minLength: 1
           type: string
+        magic_link_proof:
+          description: 通过找回密码 Magic Link 换取的续作证明
+          maxLength: 512
+          minLength: 16
+          type: string
+          writeOnly: true
         new_password:
           maxLength: 128
           minLength: 8
@@ -45765,7 +46818,7 @@ components:
           writeOnly: true
       required:
         - email
-        - code
+        - magic_link_proof
         - new_password
       type: object
     ResetUserSecurityRequest:
@@ -47469,6 +48522,57 @@ components:
       required:
         - changes
       type: object
+    SaveGlobalChallengeProviderBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/SaveGlobalChallengeProviderBody.json
+          format: uri
+          readOnly: true
+          type: string
+        enabled:
+          description: 全局人机验证总开关(开启后,所有未单独覆盖的域名均兜底使用此提供方)
+          type: boolean
+        endpoint:
+          description: 自托管人机验证服务基础地址(cap / altcha_sentinel 必填)、阿里云验证码 2.0 官方地域接入点(aliyun_captcha 可选,默认 cn)、腾讯云天御白名单 API 端点(tencent_captcha 可选)、MTCaptcha 验证模式/端点预设(mtcaptcha 可选,默认 local)或网易易盾官方校验域名白名单(yidun 可选)
+          maxLength: 512
+          type:
+            - string
+            - "null"
+        provider:
+          description: 全局默认人机验证提供方(none = 清空配置并关闭)
+          enum:
+            - none
+            - cap
+            - altcha_sentinel
+            - turnstile
+            - hcaptcha
+            - recaptcha_v2
+            - recaptcha_v3
+            - geetest
+            - aliyun_captcha
+            - tencent_captcha
+            - mtcaptcha
+            - yidun
+          type: string
+        secret:
+          description: 只写密钥(首次配置、切换 provider 或更换自托管地址时必填;altcha_sentinel v1 可选,v2 需 JSON {"verifyApiKey","secret"};同配置留空保留既有加密密钥)
+          maxLength: 2048
+          type:
+            - string
+            - "null"
+        siteKey:
+          description: 公开 site key(provider != none 时必填;aliyun_captcha 为 <prefix>:<SceneId>;tencent_captcha 为数字 CaptchaAppId)
+          maxLength: 256
+          type:
+            - string
+            - "null"
+      required:
+        - enabled
+        - provider
+      type: object
     SaveModerationSettingsInputBody:
       additionalProperties: false
       properties:
@@ -47694,6 +48798,9 @@ components:
             - //api/schemas/SaveSplitEndpointsInputBody.json
           format: uri
           readOnly: true
+          type: string
+        base_url:
+          description: 可选的默认上游 base_url;某分组未填 base_url 时沿用本值,支持同事务创建多 base_url 的云厂商端点组合
           type: string
         endpoints:
           description: 拆分后的端点(2..100);响应按同一顺序返回
@@ -48271,6 +49378,11 @@ components:
           type: object
         organizationId:
           type: string
+        providerGroupIds:
+          description: 生效绑定该搜索提供商的供应商分组 ID 列表
+          items:
+            type: string
+          type: array
         proxyConfigured:
           type: boolean
         proxyUrlRedacted:
@@ -48332,13 +49444,13 @@ components:
         - createdAt
         - updatedAt
       type: object
-    SendAccountEmailChangeCodeRequest:
+    SendAccountEmailMagicLinkRequest:
       additionalProperties: false
       properties:
         $schema:
           description: A URL to the JSON Schema for this object.
           examples:
-            - //api/schemas/SendAccountEmailChangeCodeRequest.json
+            - //api/schemas/SendAccountEmailMagicLinkRequest.json
           format: uri
           readOnly: true
           type: string
@@ -48347,7 +49459,7 @@ components:
           minLength: 1
           type: string
         locale:
-          description: 验证码邮件的语言(界面当前的语言);省略时为 en-US
+          description: 确认邮件的语言(界面当前的语言);省略时为 en-US
           enum:
             - zh-CN
             - zh-TW
@@ -48355,16 +49467,48 @@ components:
             - ja-JP
             - ru-RU
           type: string
+        operation_tag:
+          maxLength: 64
+          type: string
+        redirect_to:
+          maxLength: 512
+          type: string
       required:
         - email
       type: object
-    SendAuthEmailCodeInputBody:
+    SendAccountPasswordMagicLinkRequest:
       additionalProperties: false
       properties:
         $schema:
           description: A URL to the JSON Schema for this object.
           examples:
-            - //api/schemas/SendAuthEmailCodeInputBody.json
+            - //api/schemas/SendAccountPasswordMagicLinkRequest.json
+          format: uri
+          readOnly: true
+          type: string
+        locale:
+          description: 确认邮件的语言(界面当前的语言);省略时使用用户语言
+          enum:
+            - zh-CN
+            - zh-TW
+            - en-US
+            - ja-JP
+            - ru-RU
+          type: string
+        operation_tag:
+          maxLength: 64
+          type: string
+        redirect_to:
+          maxLength: 512
+          type: string
+      type: object
+    SendAuthMagicLinkInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/SendAuthMagicLinkInputBody.json
           format: uri
           readOnly: true
           type: string
@@ -48374,7 +49518,7 @@ components:
           minLength: 1
           type: string
         federation_kind:
-          description: 仅 sign_up：用同一浏览器中待验证邮箱的 OAuth 或 SSO 流程请求验证码
+          description: 仅 sign_up：用同一浏览器中待验证邮箱的 OAuth 或 SSO 流程发送确认链接
           enum:
             - oauth
             - sso
@@ -48389,7 +49533,7 @@ components:
           maxLength: 16
           type: string
         locale:
-          description: 验证码邮件的语言(界面当前的语言);省略时使用站点语言
+          description: 确认邮件的语言(界面当前的语言);省略时使用站点语言
           enum:
             - zh-CN
             - zh-TW
@@ -48397,38 +49541,23 @@ components:
             - ja-JP
             - ru-RU
           type: string
+        operation_tag:
+          description: 调用方附带的操作标记，验证完成后原样返回以恢复状态
+          maxLength: 64
+          type: string
         purpose:
           enum:
             - sign_up
             - sign_in
             - password_reset
           type: string
+        redirect_to:
+          description: 验证完成后恢复跳转的站内路径
+          maxLength: 512
+          type: string
       required:
         - email
         - purpose
-      type: object
-    SendAuthEmailCodeOutputBody:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - //api/schemas/SendAuthEmailCodeOutputBody.json
-          format: uri
-          readOnly: true
-          type: string
-        accepted:
-          type: boolean
-        expires_in:
-          format: int64
-          type: integer
-        retry_after:
-          format: int64
-          type: integer
-      required:
-        - accepted
-        - expires_in
-        - retry_after
       type: object
     SentValue:
       additionalProperties: false
@@ -49359,13 +50488,6 @@ components:
           format: uri
           readOnly: true
           type: string
-        code:
-          description: 注册验证码;站点开启免邮箱验证注册且没有出示邀请凭据时可以省略，省略时建立邮箱未验证的账号
-          maxLength: 6
-          minLength: 6
-          pattern: ^[0-9]{6}$
-          type: string
-          writeOnly: true
         display_name:
           maxLength: 128
           minLength: 1
@@ -49384,6 +50506,11 @@ components:
           description: 邀请链接带来的组织或团队邀请码;注册关闭时须是启用中、未过期、未用完的码
           maxLength: 16
           type: string
+        magic_link_proof:
+          description: 通过 Magic Link 邮箱验证后换取的续作证明;站点开启免邮箱验证注册且没有出示邀请凭据时可以省略，省略时建立邮箱未验证的账号
+          maxLength: 512
+          type: string
+          writeOnly: true
         password:
           maxLength: 128
           minLength: 8
@@ -49472,6 +50599,70 @@ components:
         - width
         - height
         - variants
+      type: object
+    SiteCustomTheme:
+      additionalProperties: false
+      properties:
+        dark:
+          $ref: "#/components/schemas/SiteThemeSeed"
+        id:
+          pattern: ^custom:[a-z0-9][a-z0-9-]{1,31}$
+          type: string
+        labels:
+          additionalProperties: false
+          properties:
+            en-US:
+              maxLength: 48
+              type: string
+            ja-JP:
+              maxLength: 48
+              type: string
+            ru-RU:
+              maxLength: 48
+              type: string
+            zh-CN:
+              maxLength: 48
+              type: string
+            zh-TW:
+              maxLength: 48
+              type: string
+          type: object
+        light:
+          $ref: "#/components/schemas/SiteThemeSeed"
+        name:
+          maxLength: 48
+          minLength: 1
+          type: string
+      required:
+        - id
+        - name
+        - light
+        - dark
+      type: object
+    SiteThemeSeed:
+      additionalProperties: false
+      properties:
+        accent:
+          pattern: ^#[0-9A-Fa-f]{6}$
+          type: string
+        background:
+          pattern: ^#[0-9A-Fa-f]{6}$
+          type: string
+        primary:
+          pattern: ^#[0-9A-Fa-f]{6}$
+          type: string
+        surface:
+          pattern: ^#[0-9A-Fa-f]{6}$
+          type: string
+        text:
+          pattern: ^#[0-9A-Fa-f]{6}$
+          type: string
+      required:
+        - background
+        - surface
+        - primary
+        - accent
+        - text
       type: object
     SlugPolicyStruct:
       additionalProperties: false
@@ -49790,7 +50981,7 @@ components:
       additionalProperties: false
       properties:
         base_url:
-          description: 上游 scheme + host + 可选公共路径前缀;请求时追加 SDK Endpoint Catalog operation 的 method/path;经 SSRF 层1 校验,禁私网/metadata/loopback
+          description: 上游 scheme + host + 可选公共路径前缀(省略时沿用顶层 base_url);请求时追加 SDK Endpoint Catalog operation 的 method/path;经 SSRF 层1 校验,禁私网/metadata/loopback
           type: string
         forward_client_headers:
           description: 是否把客户端请求头随请求转发给上游;省略时被编辑端点不变，新建端点沿用被编辑端点的值，全部新建时开启。转发范围与创建 Endpoint 相同
@@ -49818,7 +51009,6 @@ components:
           type: integer
       required:
         - name
-        - base_url
         - operations
       type: object
     SsoConnectorResponseBody:
@@ -50042,6 +51232,11 @@ components:
             - ttfb
             - ttft
           type: string
+        tpsByServiceTier:
+          description: 按上游响应 service tier 拆分后的输出速度分位数序列;未公开性能指标、任务类型模型或无样本时省略
+          items:
+            $ref: "#/components/schemas/PerfServiceTierSeries"
+          type: array
         windowEnd:
           description: 最后一个时间桶的终点(最后一个桶包含当前时刻)
           format: date-time
@@ -50338,6 +51533,96 @@ components:
           type:
             - array
             - "null"
+        site.custom_themes:
+          items:
+            additionalProperties: false
+            properties:
+              dark:
+                additionalProperties: false
+                properties:
+                  accent:
+                    pattern: ^#[0-9A-Fa-f]{6}$
+                    type: string
+                  background:
+                    pattern: ^#[0-9A-Fa-f]{6}$
+                    type: string
+                  primary:
+                    pattern: ^#[0-9A-Fa-f]{6}$
+                    type: string
+                  surface:
+                    pattern: ^#[0-9A-Fa-f]{6}$
+                    type: string
+                  text:
+                    pattern: ^#[0-9A-Fa-f]{6}$
+                    type: string
+                required:
+                  - background
+                  - surface
+                  - primary
+                  - accent
+                  - text
+                type: object
+              id:
+                pattern: ^custom:[a-z0-9][a-z0-9-]{1,31}$
+                type: string
+              labels:
+                additionalProperties: false
+                properties:
+                  en-US:
+                    maxLength: 48
+                    type: string
+                  ja-JP:
+                    maxLength: 48
+                    type: string
+                  ru-RU:
+                    maxLength: 48
+                    type: string
+                  zh-CN:
+                    maxLength: 48
+                    type: string
+                  zh-TW:
+                    maxLength: 48
+                    type: string
+                type: object
+              light:
+                additionalProperties: false
+                properties:
+                  accent:
+                    pattern: ^#[0-9A-Fa-f]{6}$
+                    type: string
+                  background:
+                    pattern: ^#[0-9A-Fa-f]{6}$
+                    type: string
+                  primary:
+                    pattern: ^#[0-9A-Fa-f]{6}$
+                    type: string
+                  surface:
+                    pattern: ^#[0-9A-Fa-f]{6}$
+                    type: string
+                  text:
+                    pattern: ^#[0-9A-Fa-f]{6}$
+                    type: string
+                required:
+                  - background
+                  - surface
+                  - primary
+                  - accent
+                  - text
+                type: object
+              name:
+                maxLength: 48
+                minLength: 1
+                type: string
+            required:
+              - id
+              - name
+              - light
+              - dark
+            type: object
+          maxItems: 12
+          type:
+            - array
+            - "null"
         site.description:
           additionalProperties: false
           properties:
@@ -50548,6 +51833,16 @@ components:
           type:
             - string
             - "null"
+        site.theme_dark:
+          maxLength: 64
+          type:
+            - string
+            - "null"
+        site.theme_light:
+          maxLength: 64
+          type:
+            - string
+            - "null"
       type: object
     StreamEventResult:
       additionalProperties: false
@@ -50562,6 +51857,28 @@ components:
         - event
         - before
         - after
+      type: object
+    SuggestedEndpointGroupView:
+      additionalProperties: false
+      properties:
+        base_url:
+          description: 建议端点 base URL
+          type: string
+        endpoint_types:
+          description: 建议绑定的 Catalog endpoint ID 集合
+          items:
+            type: string
+          type: array
+        label:
+          description: 建议端点分组名称
+          type: string
+        reason:
+          description: 推荐说明
+          type: string
+      required:
+        - label
+        - base_url
+        - endpoint_types
       type: object
     Summary:
       additionalProperties: false
@@ -50910,6 +52227,193 @@ components:
         - server
         - statements
       type: object
+    SystemDatabasePGConnectionsView:
+      additionalProperties: false
+      properties:
+        currentMaxConnections:
+          description: 当前 PostgreSQL max_connections
+          format: int64
+          type: integer
+        effectiveCap:
+          description: 生效连接上限(取 max_connections 与 rolconnlimit 较小值)
+          format: int64
+          type: integer
+        effectivePrimaryTotal:
+          description: 按当前生效配置计算的主库连接池总上限
+          format: int64
+          type: integer
+        effectiveReplicaTotal:
+          description: 按当前生效配置计算的只读副本连接池总上限
+          format: int64
+          type: integer
+        headroomStatus:
+          description: 当前生效配置占生效上限的余量状态
+          enum:
+            - ok
+            - warning
+            - danger
+          type: string
+        recommendedMaxConnections:
+          description: 建议的 PostgreSQL max_connections
+          format: int64
+          type: integer
+        recommendedPrimaryTotal:
+          description: 按参考值计算的主库连接池总上限
+          format: int64
+          type: integer
+        recommendedReplicaTotal:
+          description: 按参考值计算的只读副本连接池总上限
+          format: int64
+          type: integer
+        reservedConnections:
+          description: 为超级用户、迁移与运维预留的连接数
+          format: int64
+          type: integer
+        runtimeRoleConnLimit:
+          description: 运行角色 rolconnlimit(-1 表示不限)
+          format: int64
+          type: integer
+        usablePrimaryBudget:
+          description: 主库可用连接池预算(配置连接池代理时含复用系数)
+          format: int64
+          type: integer
+      required:
+        - currentMaxConnections
+        - runtimeRoleConnLimit
+        - effectiveCap
+        - reservedConnections
+        - usablePrimaryBudget
+        - recommendedMaxConnections
+        - recommendedPrimaryTotal
+        - recommendedReplicaTotal
+        - effectivePrimaryTotal
+        - effectiveReplicaTotal
+        - headroomStatus
+      type: object
+    SystemDatabasePoolEnvironmentView:
+      additionalProperties: false
+      properties:
+        deploymentMode:
+          description: 检测到的部署方式
+          enum:
+            - kubernetes
+            - compose
+            - binary
+          type: string
+        effectiveCpus:
+          description: 生效 CPU 核数(优先取 cgroup 配额)
+          format: double
+          type: number
+        effectiveMemoryBytes:
+          description: 生效内存字节数(优先取 cgroup 上限)
+          format: int64
+          type: integer
+        hardwareTier:
+          description: 硬件档位(compact / standard / medium / high / small / large)
+          type: string
+        hasPooler:
+          description: 是否配置了事务连接池代理(DATABASE_DIRECT_URL 与 DATABASE_URL 不同)
+          type: boolean
+        hasReadReplica:
+          description: 是否配置了只读副本(DATABASE_READ_URL)
+          type: boolean
+        processMode:
+          description: 进程运行模式
+          enum:
+            - all_in_one
+            - split_role
+          type: string
+      required:
+        - deploymentMode
+        - processMode
+        - hardwareTier
+        - effectiveCpus
+        - effectiveMemoryBytes
+        - hasPooler
+        - hasReadReplica
+      type: object
+    SystemDatabasePoolRecommendationsView:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - //api/schemas/SystemDatabasePoolRecommendationsView.json
+          format: uri
+          readOnly: true
+          type: string
+        environment:
+          $ref: "#/components/schemas/SystemDatabasePoolEnvironmentView"
+        generatedAt:
+          description: 生成时间
+          format: date-time
+          type: string
+        postgres:
+          $ref: "#/components/schemas/SystemDatabasePGConnectionsView"
+        roles:
+          description: 全部 6 个运行角色的连接池参考值与生效来源
+          items:
+            $ref: "#/components/schemas/SystemDatabasePoolRoleRecommendationView"
+          type: array
+      required:
+        - generatedAt
+        - environment
+        - postgres
+        - roles
+      type: object
+    SystemDatabasePoolRoleRecommendationView:
+      additionalProperties: false
+      properties:
+        budgetedInstances:
+          description: 计算总连接预算时使用的实例数
+          format: int64
+          type: integer
+        effective:
+          additionalProperties:
+            format: int64
+            type: integer
+          description: 各参数叶子名当前生效值(手动发布优先,未发布时为自适应默认值)
+          type: object
+        observedInstances:
+          description: 最近 1 分钟内上报的活跃实例数
+          format: int64
+          type: integer
+        recommended:
+          additionalProperties:
+            format: int64
+            type: integer
+          description: 各参数叶子名对应的自适应参考值
+          type: object
+        role:
+          description: 运行角色
+          enum:
+            - gateway
+            - control
+            - worker
+            - cron
+            - reporting
+            - archive_exporter
+          type: string
+        sources:
+          additionalProperties:
+            type: string
+          description: 各参数当前生效来源(auto = 自适应默认,manual = 已手动发布)
+          type: object
+        target:
+          description: 该角色连接的目标数据库
+          enum:
+            - primary
+            - replica
+          type: string
+      required:
+        - role
+        - target
+        - observedInstances
+        - budgetedInstances
+        - recommended
+        - effective
+        - sources
+      type: object
     SystemDatabasePoolView:
       additionalProperties: false
       properties:
@@ -50993,6 +52497,8 @@ components:
             - control
             - worker
             - cron
+            - reporting
+            - archive_exporter
           type: string
         startedAt:
           description: 连接池建立时间
@@ -53081,8 +54587,25 @@ components:
           format: uri
           readOnly: true
           type: string
+        api_key:
+          description: 本次探测使用的未保存凭据明文(可选;不落库不入审计)
+          type: string
+        base_url:
+          description: 覆盖本次探测的 base URL(可选;经 SSRF 校验)
+          type: string
         endpointId:
           description: 指定 endpoint(空=第一个 active endpoint)
+          type: string
+        endpoint_id:
+          description: 指定 endpoint 的 snake_case 别名(与 endpointId 等价)
+          type: string
+        endpoint_types:
+          description: 覆盖本次探测的 Catalog endpoint ID 集合(可选)
+          items:
+            type: string
+          type: array
+        key_id:
+          description: 指定用于轻量鉴权探测的已存密钥 ID(可选)
           type: string
       type: object
     TestProviderResultView:
@@ -53095,16 +54618,45 @@ components:
           format: uri
           readOnly: true
           type: string
+        auth_verified:
+          description: 是否完成了真实鉴权探测并获上游 2xx 认可
+          type: boolean
         baseUrl:
           type: string
         classification:
           type: string
+        diagnostic_code:
+          description: 结构化诊断码
+          enum:
+            - invalid_credentials
+            - missing_rbac_or_iam
+            - wrong_region
+            - deployment_not_found
+            - local_auth_disabled
+            - activation_delay
+            - unsupported_endpoint
+            - upstream_error
+          type: string
         endpointId:
           type: string
+        http_status:
+          description: 上游 HTTP 状态码(同 statusCode,网络失败时省略)
+          format: int64
+          type: integer
         latencyMs:
           format: int64
           type: integer
         message:
+          type: string
+        phase:
+          description: 探测终止或完成的阶段(network / token_exchange / endpoint_probe)
+          enum:
+            - network
+            - token_exchange
+            - endpoint_probe
+          type: string
+        probe_url:
+          description: 实际探测的脱敏 URL(已移除敏感查询参数与 userinfo)
           type: string
         status:
           type: string
@@ -53117,6 +54669,7 @@ components:
         - statusCode
         - endpointId
         - baseUrl
+        - auth_verified
       type: object
     TestResult:
       additionalProperties: false
@@ -53617,6 +55170,10 @@ components:
         outputTokens:
           format: int64
           type: integer
+        rawRequest:
+          $ref: "#/components/schemas/TurnRawRequest"
+        rawResponse:
+          $ref: "#/components/schemas/TurnRawResponse"
         reasoningTokens:
           format: int64
           type: integer
@@ -53672,6 +55229,53 @@ components:
         - location
         - path
         - kind
+      type: object
+    TurnRawRequest:
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+        contentType:
+          type: string
+        headers:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          type: object
+        method:
+          type: string
+        originalBytes:
+          format: int64
+          type: integer
+        truncated:
+          type: boolean
+        url:
+          type: string
+      type: object
+    TurnRawResponse:
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+        contentType:
+          type: string
+        headers:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          type: object
+        originalBytes:
+          format: int64
+          type: integer
+        statusCode:
+          format: int64
+          type: integer
+        streaming:
+          type: boolean
+        truncated:
+          type: boolean
       type: object
     TurnTokenStats:
       additionalProperties: false
@@ -53871,7 +55475,7 @@ components:
           type: string
         humanVerification:
           $ref: "#/components/schemas/DomainBindingHumanVerificationInput"
-          description: 人机验证配置(省略不变;provider=none 禁用并清空凭据)
+          description: 人机验证配置(省略不变;provider=inherit 恢复跟随全局并清空独立凭据;provider=none 显式禁用并清空凭据)
         inherit:
           description: 是否继承上层品牌身份
           type: boolean
@@ -54348,6 +55952,11 @@ components:
           format: uri
           readOnly: true
           type: string
+        boundPackageDefinitionIds:
+          description: 替换绑定到该分组的套餐目录 ID 列表(空数组=清空绑定;省略=不变)
+          items:
+            type: string
+          type: array
         costMultiplierPpm:
           format: int64
           type: integer
@@ -54360,6 +55969,9 @@ components:
           type: string
         routingStrategy:
           type: string
+        visibleWithoutBoundPackage:
+          description: 未持有绑定套餐的用户是否可见该分组(省略=不变)
+          type: boolean
       type: object
     UpdateProviderInputBody:
       additionalProperties: false
@@ -54697,6 +56309,12 @@ components:
             type: string
           description: 整体替换类型专属选项
           type: object
+        providerGroupIds:
+          description: 更新绑定到本搜索提供商的供应商分组 ID 列表;仅对增删的分组按增量追加或移除本提供商,不改动各分组中其他搜索提供商及顺序
+          items:
+            type: string
+          maxItems: 200
+          type: array
         proxyUrl:
           description: null 或空串时清除代理;http / https / socks5,可带 userinfo;不接受 path、query、fragment;代理主机按出站地址限制做 SSRF 校验(被拒 422)
           type:
@@ -55000,7 +56618,7 @@ components:
           description: status 不是 ok 时的原因码
           type: string
         source:
-          description: 给出余额的来源:custom = 密钥的 balance_query_url;cchp / sub2api / new_api = 上游中转;commandcode = Command Code 账户积分接口;opencode = OpenCode Go 订阅用量接口;deepseek = DeepSeek 官方余额接口;kimi / zhipu / minimax = Kimi For Coding、智谱 GLM(Z.ai)、MiniMax 编程套餐的额度接口;billing = OpenAI 兼容 billing 接口
+          description: 给出余额的来源:custom = 密钥的 balance_query_url;cchp / sub2api / new_api = 上游中转;commandcode = Command Code 账户积分接口;opencode = OpenCode Go 订阅用量接口;deepseek = DeepSeek 官方余额接口;moonshot = Moonshot / Kimi 开放平台余额接口;siliconflow = 硅基流动余额接口;openrouter = OpenRouter 密钥与账户额度接口;novita = Novita AI 官方余额接口;kimi / zhipu / minimax = Kimi For Coding、智谱 GLM(Z.ai)、MiniMax 编程套餐的额度接口;billing = OpenAI 兼容 billing 接口
           enum:
             - custom
             - cchp
@@ -55009,6 +56627,10 @@ components:
             - commandcode
             - opencode
             - deepseek
+            - moonshot
+            - siliconflow
+            - openrouter
+            - novita
             - kimi
             - zhipu
             - minimax
@@ -55650,6 +57272,9 @@ components:
           format: int64
           type: integer
         requestWriteMs:
+          format: int64
+          type: integer
+        responseHeaderMs:
           format: int64
           type: integer
         tlsMs:
@@ -57555,6 +59180,8 @@ components:
           type:
             - string
             - "null"
+        billedServiceTier:
+          type: string
         billingMultipliers:
           items:
             $ref: "#/components/schemas/BillingMultiplierEntry"
@@ -57786,10 +59413,29 @@ components:
           type:
             - string
             - "null"
+        requestSentMs:
+          format: int64
+          type:
+            - integer
+            - "null"
         requestedModel:
+          type: string
+        requestedServiceTier:
+          type: string
+        responseHeaderMs:
+          format: int64
+          type:
+            - integer
+            - "null"
+        responseServiceTier:
           type: string
         retried:
           type: boolean
+        routingFinishedMs:
+          format: int64
+          type:
+            - integer
+            - "null"
         sessionId:
           type:
             - string
@@ -57929,6 +59575,9 @@ components:
         - costUnits
         - costMultiplierPpm
         - ttftMs
+        - routingFinishedMs
+        - requestSentMs
+        - responseHeaderMs
         - ttfbMs
         - tpsMilli
         - tpsBasis
@@ -57997,11 +59646,18 @@ components:
           type: string
         effectiveScope:
           $ref: "#/components/schemas/EffectiveScopeView"
+        firstLatencyBasis:
+          description: 请求记录性能列默认展示的首延迟口径(routing.first_latency_display_basis):ttfb=首字节(TTFB),ttft=首个内容(TTFT)
+          enum:
+            - ttfb
+            - ttft
+          type: string
         page:
           $ref: "#/components/schemas/UsageLogPage"
       required:
         - page
         - effectiveScope
+        - firstLatencyBasis
       type: object
     UsageModelShareResultBody:
       additionalProperties: false
@@ -58123,6 +59779,7 @@ components:
           enum:
             - rpm
             - activeSessions
+            - concurrentRequests
             - credit5h
             - credit1d
             - credit1w
@@ -58136,7 +59793,7 @@ components:
             - string
             - "null"
         scopeType:
-          description: 被拒维度所属 scope 类型(organization / team / user / user_key / provider / provider_key / provider_group / cache)
+          description: 被拒维度所属 scope 类型(organization / team / user / user_key / provider / provider_key / provider_group / cache / wallet_package)
           type: string
         windowKind:
           description: 被拒维度的计数方式
@@ -58803,11 +60460,12 @@ components:
             - string
             - "null"
         reason:
-          description: 不参与的原因:disabled_by_organization = 本组织停用;disabled_by_team = 所有者的团队停用;client_not_allowed = 分组的客户端白名单不包含请求的客户端;not_found = 分组已删除
+          description: 不参与的原因:disabled_by_organization = 本组织停用;disabled_by_team = 所有者的团队停用;client_not_allowed = 分组的客户端白名单不包含请求的客户端;package_required = 套餐专属分组、缺少有效绑定套餐;not_found = 分组已删除
           enum:
             - disabled_by_organization
             - disabled_by_team
             - client_not_allowed
+            - package_required
             - not_found
           type: string
         savedPosition:
@@ -58851,7 +60509,7 @@ components:
             - "null"
         stickyAcrossGroups:
           $ref: "#/components/schemas/UsageRoutingStickyBinding"
-          description: 会话绑定或缓存亲和(或上一轮响应的产生方)的出口在分组顺序更后面的分组里、仍排在计划最前时记录它;没有时为 null
+          description: 会话绑定、缓存亲和、上一轮响应产生方或加密历史产生方的出口在分组顺序更后面的分组里、仍排在计划最前时记录它;没有时为 null
         strategy:
           description: 密钥的路由策略:pinned = 指定分组,按保存顺序;intent = 价格意向,按计费倍率从低到高
           enum:
@@ -59017,12 +60675,13 @@ components:
           format: int64
           type: integer
         reason:
-          description: 排在这个位置的依据:saved_order = 保存顺序;multiplier = 计费倍率;multiplier_tie_name = 倍率相同按名称;multiplier_tie_id = 倍率与名称都相同按 ID
+          description: 排在这个位置的依据:saved_order = 保存顺序;multiplier = 计费倍率;multiplier_tie_name = 倍率相同按名称;multiplier_tie_id = 倍率与名称都相同按 ID;package_priority = 套餐优先排序
           enum:
             - saved_order
             - multiplier
             - multiplier_tie_name
             - multiplier_tie_id
+            - package_priority
           type: string
         savedPosition:
           description: 指定分组在保存顺序里的位置;价格意向为 null
@@ -59621,10 +61280,11 @@ components:
         groupTag:
           type: string
         kind:
-          description: 粘性的来源:session_binding = 会话绑定或缓存亲和;response_producer = 上一轮响应的产生方
+          description: 粘性的来源:session_binding = 会话绑定或缓存亲和;response_producer = 上一轮响应的产生方;encrypted_history_producer = 加密历史的产生方
           enum:
             - session_binding
             - response_producer
+            - encrypted_history_producer
           type: string
         providerId:
           type:
@@ -59671,6 +61331,9 @@ components:
         billedTier:
           description: 客户计价所用的独立服务档位
           type: string
+        billingBasis:
+          description: 计费档位依据(request / response)
+          type: string
         billingTierSource:
           description: 计费档位规则来源
           type: string
@@ -59702,6 +61365,11 @@ components:
           type:
             - string
             - "null"
+        response:
+          description: 上游响应实际返回的 service tier;上游未上报为 null
+          type:
+            - string
+            - "null"
         retried:
           description: 是否发生过回退重试
           type: boolean
@@ -59717,6 +61385,7 @@ components:
         - requested
         - converted
         - sent
+        - response
         - retried
         - rejectedShape
         - remembered
@@ -60867,6 +62536,10 @@ components:
           format: uri
           readOnly: true
           type: string
+        availableBalanceUnits:
+          description: 当前可直接消费或购买套餐的可支配钱包余额(已扣除真正占用钱包的在途预扣,不含由生效套餐额度担保的在途预扣)
+          format: int64
+          type: integer
         balanceUnits:
           format: int64
           type: integer
@@ -60877,10 +62550,51 @@ components:
           items:
             $ref: "#/components/schemas/WalletPackageView"
           type: array
+        pendingWalletUnits:
+          description: 真正占用钱包余额的在途预扣(不含由生效套餐额度担保的在途预扣;≥0)
+          format: int64
+          type: integer
       required:
         - balanceUnits
         - packages
         - billing
+      type: object
+    WalletPackageCapUsageView:
+      additionalProperties: false
+      properties:
+        dailyResetsAt:
+          description: 当前自然日上限重置时刻(UTC)
+          format: date-time
+          type: string
+        dailyUsedUnits:
+          description: 当前自然日已承担的调用费用(credit units)
+          format: int64
+          type: integer
+        monthlyResetsAt:
+          description: 当前自然月上限重置时刻(UTC)
+          format: date-time
+          type: string
+        monthlyUsedUnits:
+          description: 当前自然月(1 日起算)已承担的调用费用(credit units)
+          format: int64
+          type: integer
+        totalUsedUnits:
+          description: 本套餐全有效期累计已承担的调用费用(credit units)
+          format: int64
+          type: integer
+        weeklyResetsAt:
+          description: 当前自然周上限重置时刻(UTC)
+          format: date-time
+          type: string
+        weeklyUsedUnits:
+          description: 当前自然周(周一起算)已承担的调用费用(credit units)
+          format: int64
+          type: integer
+      required:
+        - totalUsedUnits
+        - dailyUsedUnits
+        - weeklyUsedUnits
+        - monthlyUsedUnits
       type: object
     WalletPackageDefinitionView:
       additionalProperties: false
@@ -60888,6 +62602,11 @@ components:
         allowConcurrentOwnership:
           description: 同一用户能否同时持有多份生效中的本套餐
           type: boolean
+        boundProviderGroupIds:
+          description: 该套餐动态绑定的供应商分组 ID 列表(实时源自 provider_group_package_bindings)
+          items:
+            type: string
+          type: array
         description:
           type: string
         durationDays:
@@ -60923,6 +62642,12 @@ components:
           format: int64
           maximum: 9007199254740991
           type: integer
+        periodResetMode:
+          description: time 包刷新模式:activation = 按激活时刻滚动(默认);calendar = 按自然日历重置
+          enum:
+            - activation
+            - calendar
+          type: string
         priceRules:
           description: 按与或非条件的专属价或专属折扣规则
           items:
@@ -60938,6 +62663,9 @@ components:
           maximum: 87600
           minimum: 0
           type: integer
+        rateLimits:
+          $ref: "#/components/schemas/PackageRateLimits"
+          description: 套餐限流规则(RPM / 并发请求 / 并发会话与多份叠加策略);省略表示不限流
         renewable:
           description: 用户能否续费生效中的本套餐
           type: boolean
@@ -60950,10 +62678,16 @@ components:
         scopeCondition:
           $ref: "#/components/schemas/Condition"
           description: 套餐支持的供应商分组、供应商、密钥、模型等可用范围条件树
+        spendingCaps:
+          $ref: "#/components/schemas/PackageSpendingCaps"
+          description: 套餐多维度消费上限(总上限 / 自然日 / 自然周 / 自然月);省略表示不设额外上限
         teamOverrides:
           items:
             $ref: "#/components/schemas/WalletPackageTeamOverrideView"
           type: array
+        timezone:
+          description: 套餐自然日历周期与自然日/周/月消费上限使用的 IANA 时区;省略表示 UTC
+          type: string
         visibility:
           enum:
             - public
@@ -61240,9 +62974,21 @@ components:
           type: string
         activatedAt:
           type: string
+        availableUnits:
+          description: 当前时刻叠加各消费上限后的实际可用额度(credit units);无限额度且无上限的时长包省略
+          format: int64
+          type: integer
+        boundProviderGroupIds:
+          description: 该套餐当前动态绑定的供应商分组 ID 列表(实时源自 provider_group_package_bindings)
+          items:
+            type: string
+          type: array
+        capUsage:
+          $ref: "#/components/schemas/WalletPackageCapUsageView"
+          description: 套餐各消费上限维度的当前用量与重置时刻(仅生效中且配置了消费上限的套餐)
         currentPeriod:
           $ref: "#/components/schemas/WalletPackagePeriodView"
-          description: time 包当期额度使用情况(仅处于有效期内的 active time 包)
+          description: time 包当期额度使用情况(仅处于有效期内的有限额度 active time 包)
         expiresAt:
           type: string
         id:
@@ -61268,9 +63014,18 @@ components:
         periodQuotaUnits:
           format: int64
           type: integer
+        periodResetMode:
+          description: time 包刷新模式快照:activation = 按激活时刻滚动(默认);calendar = 按自然日历重置
+          enum:
+            - activation
+            - calendar
+          type: string
         pricePaidUnits:
           format: int64
           type: integer
+        rateLimits:
+          $ref: "#/components/schemas/PackageRateLimits"
+          description: 套餐限流规则快照(RPM / 并发请求 / 并发会话与多份叠加策略);空表示不限流
         remainingUnits:
           format: int64
           type: integer
@@ -61281,11 +63036,20 @@ components:
         scopeCondition:
           $ref: "#/components/schemas/Condition"
           description: 套餐可用范围条件快照;空表示不限模型与供应商
+        spendingCaps:
+          $ref: "#/components/schemas/PackageSpendingCaps"
+          description: 套餐多维度消费上限快照(总上限 / 自然日 / 自然周 / 自然月)
         status:
+          type: string
+        timezone:
+          description: 套餐自然日历周期与自然日/周/月消费上限使用的 IANA 时区快照;省略表示 UTC
           type: string
         totalUnits:
           format: int64
           type: integer
+        unlimitedQuota:
+          description: time 包不设周期花费上限(无限额度)
+          type: boolean
       required:
         - id
         - packageDefinitionId
@@ -65264,7 +67028,7 @@ paths:
         - org-invite
   /api/account/invites/redeem:
     post:
-      description: 已认证用户提交邀请码,校验后异步加入对应组织与团队(outbox join_member,payload 带解析出的团队:团队码固定团队 > 组织当时的默认团队 > 只入组织)并授予码的角色;授予高于 org_user 的角色时 worker 复核创建者仍可授予。响应带 operation_id,调用方轮询它得到加入结果;重复兑换返回同一操作，之前的加入以失败结束且仍未入组时重新入队。组织设置 identity.org_invite.require_approval 在兑换那一刻开启、或邀请码自身要求审批时，只提交加入申请(status=awaiting_approval,approval_rule 说明是哪条规则，占用一次使用次数),管理员批准后才加入;重复兑换返回同一申请，申请被拒绝后不能再次兑换同一个码(409)。关闭注册时邀请码是唯一入口。已在该组织的用户保持原角色与原团队。authn-only(skip_authz)。
+      description: 已认证用户提交邀请码,校验后异步加入对应组织与团队(outbox join_member,payload 带解析出的团队:团队码固定团队 > 组织当时的默认团队 > 只入组织)并授予码的角色;授予高于 org_user 的角色时 worker 复核创建者仍可授予。响应带 operation_id,调用方轮询它得到加入结果;重复兑换返回同一操作，之前的加入以失败结束且仍未入组时重新入队。组织设置 identity.org_invite.require_approval 在兑换那一刻开启、或邀请码自身要求审批时，只提交加入申请(status=awaiting_approval,approval_rule 说明是哪条规则，占用一次使用次数),管理员批准后才加入;重复兑换返回同一申请，申请被拒绝后不能再次兑换同一个码(409)。关闭注册时邀请码是唯一入口。已在该组织且已有其他团队的用户兑换团队邀请码时返回 409(30224,invite_already_in_other_team),不记录兑换、不消耗使用次数;已在该组织且无需再入团的用户直接返回 completed(缺省 operation_id),保持原角色与原团队;已在该组织但尚无团队的用户按目标团队入团。authn-only(skip_authz)。
       operationId: redeemOrgInvite
       parameters:
         - description: 人机验证 proof(challenge gate 命中时携带)
@@ -75488,6 +77252,39 @@ paths:
       summary: 创建供应商分组
       tags:
         - providers
+  /api/account/orgs/{orgId}/provider-groups/package-options:
+    get:
+      description: 返回本组织生效(含团队覆盖)的全部套餐目录项及其当前绑定的供应商分组 ID 列表，供供应商分组编辑页配置套餐专属绑定。需要 provider:read 权限(org scope)。
+      operationId: listProviderGroupPackageOptions
+      parameters:
+        - description: 组织 ID
+          in: path
+          name: orgId
+          required: true
+          schema:
+            description: 组织 ID
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListProviderGroupPackageOptionsResultBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 列举供应商分组可绑定的套餐目录项
+      tags:
+        - providers
   /api/account/orgs/{orgId}/provider-groups/{groupId}:
     delete:
       description: 默认(llmTokenAction=reject 或省略)在仍有未吊销 LLM token 绑定该分组时返回 409(code=30012),消息列出绑定名称;传入 llmTokenAction=reassign 与 targetProviderGroupId 可在同一事务把绑定该分组的未吊销 LLM token 改指到本组织另一分组(保序去重);传入 llmTokenAction=disable 可在同一事务停用绑定该分组的未吊销 LLM token 并移除该分组的绑定行(若原分组是密钥唯一有效分组则保留原非空白名单以保持 fail-closed,绝不放宽到全部分组)。绑定该分组的供应商密钥(含活跃与已吊销)会自动移出该分组(密钥本身保留),已吊销 LLM token 的绑定随分组一并清理。同一事务把该分组从本组织与全部团队的供应商分组设置、New API 分组同步目标设置里去掉,删除 scope 为该分组的限额策略、隐私过滤设置、配置声明与请求/响应覆写规则集。基础权限为 provider:write(org scope);当 reassign/disable 实际命中未吊销 LLM token 时,命中调用方本人密钥另需 llm_token:update 或 token@self:write,命中其他成员密钥另需 member_llm_key:update(reassign)或 member_llm_key:toggle(disable),且每位非本人所有者须符合成员管理目标规则(不能修改平台管理员或角色高于调用方的成员密钥,否则 403)。
@@ -77226,7 +79023,7 @@ paths:
         - providers
   /api/account/orgs/{orgId}/providers/endpoint-type-detection:
     post:
-      description: 按 OpenAI、Anthropic、Google 三种模型列表协议并发读取 base URL 的上游模型列表，只读，不写入模型目录。凭据为本次输入的 apiKey,或供应商已存的 keyId(只能探测它绑定的端点的同源地址)。一次请求占用一次模型列表预览限流额度。需要 provider:read 权限(org scope)。
+      description: 根据 base URL 与凭据(支持普通 API key 及 GCP Service Account、AWS SigV4、Azure API Key / Entra ID 结构化 JSON)识别云平台并执行定向探测;非云厂商或未知主机按 OpenAI、Anthropic、Google 三种模型列表协议并发探测。只读，不写入模型目录。需要 provider:read 权限(org scope)。
       operationId: detectEndpointTypes
       parameters:
         - description: 组织 ID
@@ -77260,7 +79057,7 @@ paths:
         - bearerUserSession: []
         - managementBearer: []
         - apiKeySession: []
-      summary: 探测端点类型(并发读取三种模型列表)
+      summary: 探测端点类型(云厂商定向探测 + 通用三种模型列表并发探测)
       tags:
         - providers
   /api/account/orgs/{orgId}/providers/favicons:
@@ -78243,7 +80040,7 @@ paths:
         - provider-keys
   /api/account/orgs/{orgId}/providers/keys/upstream/fetch:
     post:
-      description: 读取一组密钥的上游余额与 / 或分组倍率。余额来源依次为密钥的 balance_query_url、Command Code(api.commandcode.ai 的 /alpha/billing/credits)、OpenCode Go(opencode.ai 的 /zen/go/v1/usage)、DeepSeek(api.deepseek.com 的 /user/balance)、编程套餐的额度接口(Kimi For Coding、智谱 GLM / Z.ai、MiniMax,按官方主机识别)、CCHP(/v1/cchp/account)、sub2api(/v1/usage)、new-api(供应商配置了管理令牌时)、OpenAI 兼容 billing 接口;分组倍率来自 CCHP(/v1/cchp/account)、sub2api(/v1/sub2api/billing)与 new-api。供应商没有配置管理令牌时读公开的 /api/status 识别 new-api 系列站点,识别到时余额与倍率的原因码是 new_api_management_token_missing(余额仍读 billing 接口)。记录结果、按余额设置暂停 / 解除调度并发布 provider_key.upstream_updated 事件;倍率不写入,由 apply 端点确认后写入。业务流限流 provider.key.upstream_fetch = 10 次 / 分钟 / 用户。需要 provider_key:write 权限(org scope)。
+      description: 读取一组密钥的上游余额与 / 或分组倍率。余额来源依次为密钥的 balance_query_url、Command Code(api.commandcode.ai 的 /alpha/billing/credits)、OpenCode Go(opencode.ai 的 /zen/go/v1/usage)、DeepSeek(api.deepseek.com 的 /user/balance)、Moonshot / Kimi 开放平台(api.moonshot.cn / api.moonshot.ai 的 /v1/users/me/balance)、硅基流动(api.siliconflow.cn / api.siliconflow.com 的 /v1/user/info)、OpenRouter(openrouter.ai 的 /api/v1/key 与 /api/v1/credits)、Novita AI(api.novita.ai 的 /openapi/v1/billing/balance/detail)、编程套餐的额度接口(Kimi For Coding、智谱 GLM / Z.ai、MiniMax,按官方主机识别)、无公开余额接口的官方 API(api.openai.com、api.anthropic.com、generativelanguage.googleapis.com 直接返回 official_balance_unsupported)、CCHP(/v1/cchp/account)、sub2api(/v1/usage)、new-api(供应商配置了管理令牌时)、OpenAI 兼容 billing 接口;分组倍率来自 CCHP(/v1/cchp/account)、sub2api(/v1/sub2api/billing)与 new-api。供应商没有配置管理令牌时读公开的 /api/status 识别 new-api 系列站点,识别到时余额与倍率的原因码是 new_api_management_token_missing(余额仍读 billing 接口)。记录结果、按余额设置暂停 / 解除调度并发布 provider_key.upstream_updated 事件;倍率不写入,由 apply 端点确认后写入。业务流限流 provider.key.upstream_fetch = 10 次 / 分钟 / 用户。需要 provider_key:write 权限(org scope)。
       operationId: fetchProviderKeysUpstream
       parameters:
         - description: 组织 ID
@@ -80735,7 +82532,7 @@ paths:
         - provider-keys
   /api/account/orgs/{orgId}/providers/{providerId}/keys/{keyId}/balance:
     get:
-      description: 按自定义 balance_query_url、Command Code(api.commandcode.ai 的 /alpha/billing/credits)、OpenCode Go(opencode.ai 的 /zen/go/v1/usage)、DeepSeek(api.deepseek.com 的 /user/balance)、编程套餐的额度接口(Kimi For Coding、智谱 GLM / Z.ai、MiniMax,按官方主机识别)、CCHP、sub2api、New API(供应商配置了管理令牌时)、OpenAI 兼容 billing 顺序查询上游余额(与定时任务 upstream_probe 同一实现);结果缓存 30 秒,并记入密钥的上游状态。没有可用的余额来源时返回 200 与 status=unsupported、reason(如 billing_unit_unknown、billing_mode_unknown);某个来源读取失败时返回 502 provider_key_balance_query_failed(30248),params.source 与 params.reason 给出来源与原因码。自动获取余额的开关与供应商 / 密钥名单(upstream_probe.balance.*)限制自动读取:不带 refresh 的读取(控制台余额徽标的自动刷新)对不参与的密钥返回 status=not_tracked,不访问上游;refresh=true 是管理员显式读取,不受开关与名单限制。
+      description: 按自定义 balance_query_url、Command Code(api.commandcode.ai 的 /alpha/billing/credits)、OpenCode Go(opencode.ai 的 /zen/go/v1/usage)、DeepSeek(api.deepseek.com 的 /user/balance)、Moonshot / Kimi 开放平台(api.moonshot.cn / api.moonshot.ai 的 /v1/users/me/balance)、硅基流动(api.siliconflow.cn / api.siliconflow.com 的 /v1/user/info)、OpenRouter(openrouter.ai 的 /api/v1/key 与 /api/v1/credits)、Novita AI(api.novita.ai 的 /openapi/v1/billing/balance/detail)、编程套餐的额度接口(Kimi For Coding、智谱 GLM / Z.ai、MiniMax,按官方主机识别)、无公开余额接口的官方 API(api.openai.com、api.anthropic.com、generativelanguage.googleapis.com 直接返回 status=unsupported、reason=official_balance_unsupported)、CCHP、sub2api、New API(供应商配置了管理令牌时)、OpenAI 兼容 billing 顺序查询上游余额(与定时任务 upstream_probe 同一实现);结果缓存 30 秒,并记入密钥的上游状态。没有可用的余额来源时返回 200 与 status=unsupported、reason(如 official_balance_unsupported、billing_unit_unknown、billing_mode_unknown);某个来源读取失败时返回 502 provider_key_balance_query_failed(30248),params.source 与 params.reason 给出来源与原因码。自动获取余额的开关与供应商 / 密钥名单(upstream_probe.balance.*)限制自动读取:不带 refresh 的读取(控制台余额徽标的自动刷新)对不参与的密钥返回 status=not_tracked,不访问上游;refresh=true 是管理员显式读取,不受开关与名单限制。
       operationId: getProviderKeyBalance
       parameters:
         - description: 组织 ID
@@ -82185,7 +83982,7 @@ paths:
         - providers
   /api/account/orgs/{orgId}/providers/{providerId}/test:
     post:
-      description: 对指定(或首个 active)endpoint 的 base_url 做 GET reachability probe，不选择 Catalog operation、不构造 wire body、不读取 provider key。返回状态 + 延迟 + 分类，出站经 SSRF 安全校验。需要 provider:test 权限(org scope,限流复用 5/min/user)。
+      description: 当请求携带凭据(api_key / key_id)或供应商存在可用启用密钥时,按端点与云平台执行零/低成本真实鉴权探测(401/403/404/500 均返回 error 并给出诊断码);无可用凭据时回落到纯网络可达性探测。出站与 OAuth2 换票均经 SSRF 安全校验。需要 provider:test 权限(org scope,限流复用 5/min/user)。
       operationId: testProvider
       parameters:
         - description: 组织 ID(与 Identity 一致)
@@ -82225,7 +84022,7 @@ paths:
         - bearerUserSession: []
         - managementBearer: []
         - apiKeySession: []
-      summary: 对 Provider 发起一次连通性探测(不修改持久状态;结果记入 audit)
+      summary: 对 Provider 发起一次连通性与轻量鉴权探测(不修改持久状态;结果记入 audit)
       tags:
         - providers
   /api/account/orgs/{orgId}/reparent:
@@ -84312,12 +86109,12 @@ paths:
       security:
         - csrfTokenHeader: []
           userSessionCookie: []
-      summary: 更换本人邮箱并轮换会话
+      summary: 用已批准的 Magic Link 完成邮箱验证或更换并轮换会话
       tags:
         - account-security
-  /api/account/security/email/code:
+  /api/account/security/email/magic-link:
     post:
-      operationId: sendAccountEmailChangeCode
+      operationId: sendAccountEmailMagicLink
       parameters:
         - in: header
           name: X-CCH-Challenge-Proof
@@ -84336,11 +86133,19 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SendAccountEmailChangeCodeRequest"
+              $ref: "#/components/schemas/SendAccountEmailMagicLinkRequest"
         required: true
       responses:
-        "204":
-          description: No Content
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MagicLinkSendResponseBody"
+          description: Accepted
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
         default:
           content:
             application/problem+json:
@@ -84350,7 +86155,7 @@ paths:
       security:
         - csrfTokenHeader: []
           userSessionCookie: []
-      summary: 验证新的邮箱
+      summary: 发送验证或更换邮箱的 Magic Link
       tags:
         - account-security
   /api/account/security/identities/{identityId}:
@@ -84407,6 +86212,84 @@ paths:
         - csrfTokenHeader: []
           userSessionCookie: []
       summary: 修改密码并轮换会话
+      tags:
+        - account-security
+  /api/account/security/password/magic-link:
+    post:
+      operationId: sendAccountPasswordMagicLink
+      parameters:
+        - in: header
+          name: X-CCH-Challenge-Proof
+          schema:
+            maxLength: 2048
+            type: string
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            maxLength: 128
+            minLength: 1
+            pattern: ^[!-~]{1,128}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendAccountPasswordMagicLinkRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MagicLinkSendResponseBody"
+          description: Accepted
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - csrfTokenHeader: []
+          userSessionCookie: []
+      summary: 向本人邮箱发送修改密码的 Magic Link
+      tags:
+        - account-security
+  /api/account/security/password/magic-link/exchange:
+    post:
+      operationId: exchangeAccountPasswordMagicLink
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExchangeAccountPasswordMagicLinkRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MagicLinkExchangeProofBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - csrfTokenHeader: []
+          userSessionCookie: []
+      summary: 换取修改密码的 Magic Link 续作证明
       tags:
         - account-security
   /api/account/security/profile:
@@ -84484,9 +86367,9 @@ paths:
       summary: 读取本次重新认证可用的方式
       tags:
         - account-security
-  /api/account/security/step-up/email-code:
+  /api/account/security/step-up/magic-link:
     post:
-      operationId: stepUpAccountEmailCode
+      operationId: stepUpAccountMagicLink
       parameters:
         - in: header
           name: X-CCH-Challenge-Proof
@@ -84505,7 +86388,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AccountEmailCodeStepUpInputBody"
+              $ref: "#/components/schemas/AccountMagicLinkStepUpInputBody"
         required: true
       responses:
         "200":
@@ -84527,12 +86410,12 @@ paths:
       security:
         - csrfTokenHeader: []
           userSessionCookie: []
-      summary: 使用邮箱登录验证码重新认证
+      summary: 用已批准的 Magic Link 完成重新认证
       tags:
         - account-security
-  /api/account/security/step-up/email-code/send:
+  /api/account/security/step-up/magic-link/send:
     post:
-      operationId: sendAccountStepUpEmailCode
+      operationId: sendAccountStepUpMagicLink
       parameters:
         - in: header
           name: X-CCH-Challenge-Proof
@@ -84551,15 +86434,19 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AccountStepUpEmailCodeSendInputBody"
+              $ref: "#/components/schemas/AccountStepUpMagicLinkSendInputBody"
         required: true
       responses:
         "202":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SendAuthEmailCodeOutputBody"
+                $ref: "#/components/schemas/MagicLinkSendResponseBody"
           description: Accepted
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
         default:
           content:
             application/problem+json:
@@ -84569,7 +86456,7 @@ paths:
       security:
         - csrfTokenHeader: []
           userSessionCookie: []
-      summary: 向本人邮箱发送重新认证用的登录验证码
+      summary: 向本人邮箱发送重新认证用的 Magic Link
       tags:
         - account-security
   /api/account/security/step-up/oauth/finish:
@@ -86439,7 +88326,7 @@ paths:
         - usage-realtime
   /api/account/usage/leaderboard:
     get:
-      description: 需要 usage:read 和相应维度的排行榜权限。获授权者可查看当前组织该维度的完整排行。按用户、团队或密钥筛选时，需要该对象在调用方的常规用量范围内，或另有相应维度的排行权限。供应商成本口径和平台承担成本另外需要 usage:supplier_cost。
+      description: 需要 usage:read 和相应维度的排行榜权限。model 维度遵循调用方的常规用量可见范围（普通成员仅看本人用量，团队管理员看所管理团队及本人，组织/平台管理员看全组织/全平台）；其余获授权维度可查看当前组织该维度的完整排行。按用户、团队或密钥筛选时，需要该对象在调用方的常规用量范围内，或另有相应维度的排行权限。供应商成本口径和平台承担成本另外需要 usage:supplier_cost。
       operationId: getUsageLeaderboard
       parameters:
         - description: 排行维度
@@ -88380,7 +90267,7 @@ paths:
         - usage
   /api/account/usage/rank:
     get:
-      description: 返回当前组织今日或本月的实时用量排行。需要 usage:read 与所选维度的排行榜权限，密钥维度需要 leaderboard:api_keys。
+      description: 返回当前组织今日或本月的实时用量排行。需要 usage:read 与所选维度的排行榜权限，密钥维度需要 leaderboard:api_keys。model 维度遵循常规用量可见范围，因此仅对组织及以上可见范围开放（非管理员返回 403）。
       operationId: getUsageRank
       parameters:
         - description: 排行维度
@@ -92686,10 +94573,10 @@ paths:
             enum:
               - new_device_login
               - signup
-              - signup_verify_code
-              - password_reset_code
-              - login_code
-              - email_change_code
+              - signup_magic_link
+              - password_reset_magic_link
+              - login_magic_link
+              - email_change_magic_link
               - low_balance
               - balance_exhausted
               - package_expiry
@@ -92781,10 +94668,10 @@ paths:
             enum:
               - new_device_login
               - signup
-              - signup_verify_code
-              - password_reset_code
-              - login_code
-              - email_change_code
+              - signup_magic_link
+              - password_reset_magic_link
+              - login_magic_link
+              - email_change_magic_link
               - low_balance
               - balance_exhausted
               - package_expiry
@@ -99211,6 +101098,61 @@ paths:
       summary: 人机验证事件列表(keyset 分页)
       tags:
         - security-challenge-admin
+  /api/admin/security/challenges/global-provider:
+    get:
+      description: 返回平台级全局人机验证总开关与默认提供方配置(密钥永不回显)。需要 config:read 权限(system scope)。
+      operationId: getGlobalChallengeProvider
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalChallengeProviderView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 读取全局默认人机验证提供方
+      tags:
+        - security-challenge-admin
+    put:
+      description: 配置平台级全局人机验证总开关与默认提供方:开启后,所有未在域名绑定中单独覆盖的域名(含未绑定域名)均兜底使用该提供方;单个域名仍可在域名绑定中单独覆盖提供方或显式禁用。密钥经 AES-GCM + AAD 加密存储且永不回显;仅平台管理员可修改(config:write,system scope)。
+      operationId: saveGlobalChallengeProvider
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveGlobalChallengeProviderBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalChallengeProviderView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 保存全局默认人机验证提供方
+      tags:
+        - security-challenge-admin
   /api/admin/security/challenges/overview:
     get:
       description: 返回窗口内 challenge 事件结果聚合(verified/failed/fail-open)与已启用人机验证的域名数量。需要 config:read 权限(system scope)。
@@ -99257,12 +101199,12 @@ paths:
       description: 对独立 Cap 服务(capd)或外部云 CAPTCHA 提供方做连通性与 siteverify 协议探活(可传已有 bindingId 或显式 endpoint/siteKey/secret,不回显密钥)。未提供目标凭据时诚实返回 unavailable。需要 config:read 权限(system scope)。
       operationId: checkSecurityChallengeProvider
       parameters:
-        - description: challenge provider 类型(cap/turnstile/hcaptcha/recaptcha_v2/recaptcha_v3)
+        - description: challenge provider 类型(cap/altcha_sentinel/turnstile/hcaptcha/recaptcha_v2/recaptcha_v3/geetest/aliyun_captcha/tencent_captcha/mtcaptcha/yidun)
           in: path
           name: providerConfigId
           required: true
           schema:
-            description: challenge provider 类型(cap/turnstile/hcaptcha/recaptcha_v2/recaptcha_v3)
+            description: challenge provider 类型(cap/altcha_sentinel/turnstile/hcaptcha/recaptcha_v2/recaptcha_v3/geetest/aliyun_captcha/tencent_captcha/mtcaptcha/yidun)
             type: string
       requestBody:
         content:
@@ -99971,6 +101913,30 @@ paths:
         - managementBearer: []
         - apiKeySession: []
       summary: 数据库连接池状态与语句耗时排行
+      tags:
+        - admin-system
+  /api/admin/system/database/pool-recommendations:
+    get:
+      operationId: getSystemDatabasePoolRecommendations
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemDatabasePoolRecommendationsView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - userSessionCookie: []
+        - bearerUserSession: []
+        - managementBearer: []
+        - apiKeySession: []
+      summary: 按部署方式、硬件资源与 PostgreSQL 连接上限计算的连接池参考值
       tags:
         - admin-system
   /api/admin/system/updates:
@@ -101174,60 +103140,6 @@ paths:
       summary: CLI 设备授权
       tags:
         - identity
-  /api/auth/email-code/send:
-    post:
-      operationId: sendAuthEmailCode
-      parameters:
-        - in: header
-          name: X-CCH-Challenge-Proof
-          schema:
-            maxLength: 2048
-            type: string
-        - in: header
-          name: Idempotency-Key
-          required: true
-          schema:
-            maxLength: 128
-            minLength: 1
-            pattern: ^[!-~]{1,128}$
-            type: string
-        - in: header
-          name: X-CSRF-Token
-          required: true
-          schema:
-            minLength: 1
-            type: string
-        - in: header
-          name: Origin
-          required: true
-          schema:
-            format: uri
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SendAuthEmailCodeInputBody"
-        required: true
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SendAuthEmailCodeOutputBody"
-          description: Accepted
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/CchpErrorModel"
-          description: Error
-      security:
-        - anonymousCSRFCookie: []
-          csrfTokenHeader: []
-      summary: 请求注册、登录或重置密码的邮箱验证码
-      tags:
-        - auth
   /api/auth/llm-key-session:
     get:
       description: 返回当前 LLM Token 会话绑定的 token(名称、前缀、状态、到期时间、模型白名单)、组织，以及后端判定的持有人账户是否需要初始化(account_setup_required);只接受 LLM Token 会话。
@@ -101384,12 +103296,12 @@ paths:
       security:
         - csrfTokenHeader: []
           llmKeySession: []
-      summary: 用验证码绑定邮箱
+      summary: 用已批准的 Magic Link 绑定邮箱
       tags:
         - auth
-  /api/auth/llm-key-session/account-setup/email/code:
+  /api/auth/llm-key-session/account-setup/email/magic-link:
     post:
-      operationId: sendLLMKeyAccountSetupEmailCode
+      operationId: sendLLMKeyAccountSetupEmailMagicLink
       parameters:
         - in: header
           name: X-CCH-Challenge-Proof
@@ -101408,15 +103320,19 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/LlmKeyAccountSetupEmailCodeInputBody"
+              $ref: "#/components/schemas/LlmKeyAccountSetupEmailMagicLinkInputBody"
         required: true
       responses:
         "202":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SendAuthEmailCodeOutputBody"
+                $ref: "#/components/schemas/MagicLinkSendResponseBody"
           description: Accepted
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
         default:
           content:
             application/problem+json:
@@ -101426,7 +103342,7 @@ paths:
       security:
         - csrfTokenHeader: []
           llmKeySession: []
-      summary: 向要绑定的邮箱发送验证码
+      summary: 向要绑定的邮箱发送 Magic Link
       tags:
         - auth
   /api/auth/llm-key-session/account-setup/mfa/passkey/begin:
@@ -101658,6 +103574,276 @@ paths:
         - managementBearer: []
         - apiKeySession: []
       summary: 注销当前用户会话
+      tags:
+        - auth
+  /api/auth/magic-link/confirm:
+    post:
+      operationId: confirmMagicLink
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema:
+            minLength: 1
+            type: string
+        - in: header
+          name: Origin
+          required: true
+          schema:
+            format: uri
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmMagicLinkInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmMagicLinkOutputBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - anonymousCSRFCookie: []
+          csrfTokenHeader: []
+      summary: 显式确认并批准 Magic Link 流程
+      tags:
+        - auth
+  /api/auth/magic-link/exchange:
+    post:
+      operationId: exchangeMagicLinkFlow
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema:
+            minLength: 1
+            type: string
+        - in: header
+          name: Origin
+          required: true
+          schema:
+            format: uri
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExchangeMagicLinkFlowInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/MagicLinkExchangeSessionBody"
+                  - $ref: "#/components/schemas/MagicLinkExchangeProofBody"
+          description: session created or proof issued
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MagicLinkExchangeMFABody"
+          description: MFA required
+      security:
+        - anonymousCSRFCookie: []
+          csrfTokenHeader: []
+      summary: 兑换已批准的 Magic Link 流程(建立登录会话或换取续作证明)
+      tags:
+        - auth
+  /api/auth/magic-link/flow/status:
+    post:
+      operationId: getMagicLinkFlowStatus
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema:
+            minLength: 1
+            type: string
+        - in: header
+          name: Origin
+          required: true
+          schema:
+            format: uri
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MagicLinkFlowStatusInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MagicLinkFlowStatusOutputBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - anonymousCSRFCookie: []
+          csrfTokenHeader: []
+      summary: 轮询查询 Magic Link 流程当前状态
+      tags:
+        - auth
+  /api/auth/magic-link/flows/{flowId}/events:
+    get:
+      operationId: streamMagicLinkFlowEvents
+      parameters:
+        - in: path
+          name: flowId
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: magic link flow status stream
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security: []
+      summary: 实时订阅 Magic Link 流程状态变更(SSE)
+      tags:
+        - auth
+  /api/auth/magic-link/inspect:
+    post:
+      operationId: inspectMagicLink
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema:
+            minLength: 1
+            type: string
+        - in: header
+          name: Origin
+          required: true
+          schema:
+            format: uri
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InspectMagicLinkInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectMagicLinkOutputBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - anonymousCSRFCookie: []
+          csrfTokenHeader: []
+      summary: 只读查看 Magic Link 的预览信息(不消费凭据)
+      tags:
+        - auth
+  /api/auth/magic-link/send:
+    post:
+      operationId: sendAuthMagicLink
+      parameters:
+        - in: header
+          name: X-CCH-Challenge-Proof
+          schema:
+            maxLength: 2048
+            type: string
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            maxLength: 128
+            minLength: 1
+            pattern: ^[!-~]{1,128}$
+            type: string
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema:
+            minLength: 1
+            type: string
+        - in: header
+          name: Origin
+          required: true
+          schema:
+            format: uri
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendAuthMagicLinkInputBody"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MagicLinkSendResponseBody"
+          description: Accepted
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CchpErrorModel"
+          description: Error
+      security:
+        - anonymousCSRFCookie: []
+          csrfTokenHeader: []
+      summary: 发送注册、登录或重置密码的 Magic Link
       tags:
         - auth
   /api/auth/mfa/passkey/begin:
@@ -102208,7 +104394,7 @@ paths:
       security:
         - anonymousCSRFCookie: []
           csrfTokenHeader: []
-      summary: 使用邮箱验证码重置密码并吊销全部会话
+      summary: 使用 Magic Link 续作证明重置密码并吊销全部会话
       tags:
         - auth
   /api/auth/session-transfer/approve:
@@ -102483,64 +104669,6 @@ paths:
       security:
         - userSessionCookie: []
       summary: 列出可以用当前登录打开的其他域名
-      tags:
-        - auth
-  /api/auth/sign-in/email-code:
-    post:
-      operationId: signInWithEmailCode
-      parameters:
-        - in: header
-          name: X-CCH-Challenge-Proof
-          schema:
-            maxLength: 2048
-            type: string
-        - in: header
-          name: Idempotency-Key
-          required: true
-          schema:
-            maxLength: 128
-            minLength: 1
-            pattern: ^[!-~]{1,128}$
-            type: string
-        - in: header
-          name: X-CSRF-Token
-          required: true
-          schema:
-            minLength: 1
-            type: string
-        - in: header
-          name: Origin
-          required: true
-          schema:
-            format: uri
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EmailCodeSignInInputBody"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/IdentitySessionResponseBody"
-          description: session created
-          headers:
-            Set-Cookie:
-              schema:
-                type: string
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/IdentityMFARequiredBody"
-          description: MFA required
-      security:
-        - anonymousCSRFCookie: []
-          csrfTokenHeader: []
-      summary: 使用邮箱验证码登录
       tags:
         - auth
   /api/auth/sign-in/federation-options:

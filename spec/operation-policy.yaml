@@ -762,10 +762,6 @@ operations:
   saveSplitProviderEndpoints: {risk: write, permission: "provider:write"}
   saveSystemConfig: {risk: destructive, permission: "config:write"}
   searchAuditLogs: {risk: read, retry: true, permission: "audit:read", pagination: {style: page, param: page, limit_param: pageSize, items: items, total: total}}
-  sendAccountEmailChangeCode: {risk: write}
-  sendAccountStepUpEmailCode: {risk: write}
-  sendAuthEmailCode: {risk: write}
-  sendLLMKeyAccountSetupEmailCode: {risk: write}
   sendTestMail: {risk: write, permission: "config:write"}
   setAffAssignment: {risk: write, permission: "operations:write"}
   setDefaultOrganization: {risk: destructive, permission: "organization:write"}
@@ -778,7 +774,6 @@ operations:
   setProviderKeySipWebhookSecret: {risk: write, permission: "provider_key:write"}
   setProviderTestTaskEnabled: {risk: write, permission: "provider_test:write"}
   setUserOrgRole: {risk: destructive, permission: "member:role:update"}
-  signInWithEmailCode: {risk: write}
   signInWithPassword: {risk: write}
   signUp: {risk: write}
   skipLLMKeyAccountSetupMFA: {risk: write}
@@ -790,7 +785,6 @@ operations:
   startOAuthAuthentication: {risk: write}
   startProfilingCapture: {risk: write, permission: "profiling:run"}
   startSSOAuthentication: {risk: write}
-  stepUpAccountEmailCode: {risk: write}
   stepUpAccountPassword: {risk: write}
   stepUpAccountRecoveryCode: {risk: write}
   stepUpAccountTOTP: {risk: write}
@@ -950,3 +944,19 @@ operations:
   revealWalletLuckyDraws: {risk: write, permission: "wallet:use"}
   syncRegistrationBlockedEmailDomains: {risk: destructive, permission: "config:write", note: "Publishes site.registration_blocked_email_domains immediately; mode=replace overwrites existing custom domains."}
   voidLuckyActivityDraw: {risk: destructive, permission: "operations:write"}
+  confirmMagicLink: {risk: write}
+  exchangeAccountPasswordMagicLink: {risk: write}
+  exchangeMagicLinkFlow: {risk: write}
+  getGlobalChallengeProvider: {risk: read, retry: true, permission: "config:read"}
+  getMagicLinkFlowStatus: {risk: read}
+  getSystemDatabasePoolRecommendations: {risk: read, retry: true, permission: "config:read"}
+  inspectMagicLink: {risk: read}
+  listProviderGroupPackageOptions: {risk: read, retry: true, permission: "provider:read"}
+  saveGlobalChallengeProvider: {risk: destructive, permission: "config:write", note: "Applies immediately to all domains without a domain-specific challenge override; provider=none clears the saved configuration and an empty secret keeps the existing one."}
+  sendAccountEmailMagicLink: {risk: write}
+  sendAccountPasswordMagicLink: {risk: write}
+  sendAccountStepUpMagicLink: {risk: write}
+  sendAuthMagicLink: {risk: write}
+  sendLLMKeyAccountSetupEmailMagicLink: {risk: write}
+  stepUpAccountMagicLink: {risk: write}
+  streamMagicLinkFlowEvents: {risk: read}
